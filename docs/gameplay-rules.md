@@ -37,7 +37,7 @@ Catch 没有速度条件，只检查时间窗内曾经达到的角度。左右�
 
 Rotate 默认使用**有符号角速度**，读取传感器代理的 `angular_velocity_rad_s`，只接受有效姿态下的读数。方向正确、达到阈值的匀速旋转也可触发。起始角度与触摸均不影响 Rotate。
 
-设置第二页的 `Also judge Rotate by angular acceleration` 默认关闭，保存字段为 `rotate_acceleration`。开启后保留角速度判定，并同时用 `angular_acceleration_rad_s2` 和 `acceleration_valid` 检查角加速度，取两种方式及时间窗内历史候选的最高判定。两种输入各自按谱面方向判断，不相加、不相互抵消：减速时，速度可以满足原转向的 Rotate，加速度可以满足反方向的 Rotate。
+设置第二页的 `Also enable angular acceleration judgment` 默认关闭，保存字段为 `rotate_acceleration`。开启后保留角速度判定，并同时用 `angular_acceleration_rad_s2` 和 `acceleration_valid` 检查角加速度，取两种方式及时间窗内历史候选的最高判定。两种输入各自按谱面方向判断，不相加、不相互抵消：减速时，速度可以满足原转向的 Rotate，加速度可以满足反方向的 Rotate。
 
 角速度暂按 160 ms 内转过 15° 估算；备选角加速度按同样时长、从静止开始转过 15° 估算：
 

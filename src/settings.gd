@@ -39,32 +39,29 @@ func _ready():
 		row.offset_bottom = row.offset_top + 50
 	sensor_options = VBoxContainer.new()
 	add_child(sensor_options)
-	sensor_options.anchor_right = .5
-	sensor_options.offset_left = viewport.x * .03
-	sensor_options.offset_top = gyro_button.offset_top
-	sensor_options.offset_bottom = sensor_options.offset_top + 50
 	var sensor_pause := CheckButton.new()
+	sensor_pause.clip_text = true
+	sensor_pause.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sensor_pause.text = "Pause on sensor failure"
 	sensor_pause.button_pressed = Globals.pause_on_sensor_failure
 	sensor_pause.toggled.connect(func(enabled: bool): Globals.pause_on_sensor_failure = enabled)
 	sensor_options.add_child(sensor_pause)
 	feedback_toggle = CheckButton.new()
 	add_child(feedback_toggle)
-	feedback_toggle.anchor_left = .5
-	feedback_toggle.anchor_right = 1.0
-	feedback_toggle.offset_top = gyro_button.offset_top
-	feedback_toggle.offset_bottom = gyro_button.offset_top + 50
+	feedback_toggle.clip_text = true
 	feedback_toggle.text = "Show EARLY/LATE/OFF"
 	feedback_toggle.button_pressed = Globals.show_timing_feedback
 	feedback_toggle.toggled.connect(func(enabled: bool): Globals.show_timing_feedback = enabled)
 	rotate_acceleration_toggle = CheckButton.new()
 	add_child(rotate_acceleration_toggle)
-	rotate_acceleration_toggle.offset_left = viewport.x * .03
-	rotate_acceleration_toggle.offset_top = viewport.y * .2
-	rotate_acceleration_toggle.text = "Also judge Rotate by angular acceleration"
+	rotate_acceleration_toggle.clip_text = true
+	rotate_acceleration_toggle.text = "Also enable angular acceleration judgment"
 	rotate_acceleration_toggle.tooltip_text = "Keep angular velocity enabled and use the better judgment from either method."
 	rotate_acceleration_toggle.button_pressed = Globals.rotate_acceleration
 	rotate_acceleration_toggle.toggled.connect(func(enabled: bool): Globals.rotate_acceleration = enabled)
+	resized.connect(_layout_page_two_options)
+	back_button.resized.connect(_layout_page_two_options)
+	_layout_page_two_options()
 	_setup_pagination()
 	back_button.pressed.connect(_on_back_button_pressed)
 	gyro_button.item_selected.connect(_on_gyro_selected)
@@ -83,6 +80,28 @@ func _ready():
 	read_settings()
 	show_page(0)
 	show_panel()
+
+func _layout_page_two_options() -> void:
+	if not is_instance_valid(rotate_acceleration_toggle): return
+	# Use the actual SET! bounds, including its theme minimum size. All three
+	# toggles share one rectangle size; the left pair forms a contiguous column.
+	var right: float = back_button.get_rect().end.x
+	var left := viewport.x * .03
+	var column_width := maxf(1, (right - left - 24) * .5)
+	var row_height := maxf(50, feedback_toggle.get_combined_minimum_size().y)
+	var top: float = back_button.get_rect().end.y + 8
+	var cell := Vector2(column_width, row_height)
+	feedback_toggle.position = Vector2(right - column_width, top)
+	feedback_toggle.size = cell
+	sensor_options.position = Vector2(left, top)
+	sensor_options.size = cell
+	rotate_acceleration_toggle.position = Vector2(left, top + row_height)
+	rotate_acceleration_toggle.size = cell
+	# Keep the adjustment rows below both toggles on shorter landscape screens.
+	size_ctrls.offset_top = maxf(speed_ctrls.offset_top, top + row_height * 2 + 12)
+	size_ctrls.offset_bottom = size_ctrls.offset_top + 50
+	distance_ctrls.offset_top = size_ctrls.offset_top + offset_ctrls.offset_top - speed_ctrls.offset_top
+	distance_ctrls.offset_bottom = distance_ctrls.offset_top + 50
 
 func _setup_pagination() -> void:
 	var navigation := HBoxContainer.new()
@@ -132,9 +151,9 @@ func set_font_size(str: String, size: int) -> String:
 ## Get settings from Globals. Used as an update fn
 func read_settings():
 	speed_label.text = set_font_size(str(Globals.note_speed) + " x", 24)
-	offset_label.text = set_font_size("Audio delay: " + str(Globals.offset) + " ms", 24)
+	offset_label.text = set_font_size("Audio Delay: " + str(Globals.offset) + " ms", 24)
 	gyro_button.selected = Globals.gyro_type
-	size_label.text = set_font_size("Note size: %.2f" % Globals.note_size, 24)
+	size_label.text = set_font_size("Note Size: %.2f" % Globals.note_size, 24)
 	distance_label.text = set_font_size("Note Distance: %.2f" % Globals.note_distance, 24)
 
 ## Store settings to preferences.json file

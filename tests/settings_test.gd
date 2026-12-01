@@ -31,13 +31,24 @@ func run() -> void:
 	check(not panel.rotate_acceleration_toggle.visible, "Rotate alternative is hidden on page one")
 	check(panel.previous_page.disabled and not panel.next_page.disabled, "First page navigation bounds")
 	panel.next_page.pressed.emit()
+	await process_frame
 	check(panel.size_ctrls.visible and panel.sensor_options.visible and panel.distance_ctrls.visible and not panel.speed_ctrls.visible
 		and not panel.offset_ctrls.visible, "Second page replaces speed and offset rows")
-	check(panel.size_ctrls.position.y == panel.speed_ctrls.position.y
-		and panel.distance_ctrls.position.y == panel.offset_ctrls.position.y, "Second page row positions match")
-	check(panel.sensor_options.position.y == panel.gyro_button.position.y
-		and panel.sensor_options.position.x + panel.sensor_options.size.x <= panel.size.x * .5 + 1,
-		"Sensor toggle occupies the left half of the header: %s / %s, panel %s" % [panel.sensor_options.get_rect(), panel.gyro_button.get_rect(), panel.size])
+	check(panel.size_ctrls.position.y >= panel.speed_ctrls.position.y
+		and panel.distance_ctrls.position.y - panel.size_ctrls.position.y == panel.offset_ctrls.position.y - panel.speed_ctrls.position.y,
+		"Second page adjustment rows preserve their spacing below the toggles")
+	var sensor: Rect2 = panel.sensor_options.get_rect()
+	var feedback: Rect2 = panel.feedback_toggle.get_rect()
+	var rotate: Rect2 = panel.rotate_acceleration_toggle.get_rect()
+	var submit: Rect2 = panel.back_button.get_rect()
+	check(is_equal_approx(feedback.end.x, submit.end.x) and feedback.position.y >= submit.end.y,
+		"Feedback toggle sits below SET! and shares its right edge")
+	check(sensor.size.is_equal_approx(feedback.size) and rotate.size.is_equal_approx(feedback.size),
+		"All three toggles have equal window dimensions")
+	check(is_equal_approx(sensor.position.y, feedback.position.y) and is_equal_approx(rotate.position.x, sensor.position.x)
+		and is_equal_approx(rotate.position.y, sensor.end.y), "Sensor aligns with feedback; Rotate docks immediately beneath sensor")
+	check(not sensor.intersects(feedback) and not rotate.intersects(feedback)
+		and rotate.end.y < panel.size_ctrls.position.y, "Toggles do not overlap one another or the size row")
 	check(panel.sensor_options.get_child_count() == 1, "Sensor explanation removed")
 	check(panel.rotate_acceleration_toggle.visible and not panel.rotate_acceleration_toggle.button_pressed,
 		"Rotate acceleration option is on page two and defaults off")
@@ -77,6 +88,11 @@ func run() -> void:
 	panel.previous_page.pressed.emit()
 	panel.next_page.pressed.emit()
 	check(globals.note_size == 1.0, "Paging preserves edited values")
+	if OS.get_cmdline_user_args().has("--capture"):
+		panel.position = (root.get_visible_rect().size - panel.size) * .5
+		await create_timer(.35).timeout
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://.godot/settings-p2-preview.png")
 	panel.queue_free()
 	await process_frame
 	paused = false
