@@ -6,6 +6,7 @@ var size_label: RichTextLabel
 var distance_ctrls: HBoxContainer
 var distance_label: RichTextLabel
 var sensor_options: VBoxContainer
+var feedback_toggle: CheckButton
 var previous_page: Button
 var next_page: Button
 var page_label: Label
@@ -46,6 +47,15 @@ func _ready():
 	sensor_pause.button_pressed = Globals.pause_on_sensor_failure
 	sensor_pause.toggled.connect(func(enabled: bool): Globals.pause_on_sensor_failure = enabled)
 	sensor_options.add_child(sensor_pause)
+	feedback_toggle = CheckButton.new()
+	add_child(feedback_toggle)
+	feedback_toggle.anchor_left = .5
+	feedback_toggle.anchor_right = 1.0
+	feedback_toggle.offset_top = gyro_button.offset_top
+	feedback_toggle.offset_bottom = gyro_button.offset_top + 50
+	feedback_toggle.text = "Show EARLY/LATE/OFF"
+	feedback_toggle.button_pressed = Globals.show_timing_feedback
+	feedback_toggle.toggled.connect(func(enabled: bool): Globals.show_timing_feedback = enabled)
 	_setup_pagination()
 	back_button.pressed.connect(_on_back_button_pressed)
 	gyro_button.item_selected.connect(_on_gyro_selected)
@@ -92,6 +102,7 @@ func show_page(index: int) -> void:
 	size_ctrls.visible = page == 1
 	distance_ctrls.visible = page == 1
 	sensor_options.visible = page == 1
+	feedback_toggle.visible = page == 1
 	previous_page.disabled = page == 0
 	next_page.disabled = page == 1
 	page_label.text = "%d / 2" % (page + 1)

@@ -9,6 +9,18 @@ const GyroAgent = preload("res://src/gyroscope_agent.gd")
 const BpmMap = preload("res://src/bpm_map.gd")
 const ChartTimeline = preload("res://src/chart_timeline.gd")
 const LevelPlayback = preload("res://src/level_playback.gd")
+const GameplayJudge = preload("res://src/gameplay_judge.gd")
+const GameplayView = preload("res://src/gameplay_view.gd")
+const NoteProjection = preload("res://src/note_projection.gd")
+const PlayScore = preload("res://src/play_score.gd")
+var judge = GameplayJudge.new()
+var score = PlayScore.new()
+var note_view: Node2D
+var _score_label: Label
+var _judgement_label: Label
+var _device_angle := 0.0
+var _finished := false
+var _end_time := 0.0
 var bpm_map = BpmMap.new()
 var chart_timeline = ChartTimeline.new()
 var playback: Node
@@ -49,6 +61,18 @@ func _ready():
 		return
 	
 	_level_loaded = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for path in ["Aspect0", "Aspect0/ControlPanel", "Aspect1", "Aspect1/ControlPanel", "Aspect2", "Aspect2/Background"]:
+		get_node(path).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	judge.configure(chart_timeline.notes)
+	score.configure(chart_timeline.notes)
+	judge.judged.connect(_on_note_judged)
+	judge.released.connect(_on_note_released)
+	note_view = GameplayView.new()
+	add_child(note_view)
+	_end_time = music.get_length() + Globals.offset / 1000.0
+	for note in chart_timeline.notes:
+		_end_time = maxf(_end_time, note.time_seconds + .121)
 	_setup_motion_controls()
 	playback = LevelPlayback.new()
 	add_child(playback)
@@ -64,6 +88,7 @@ func _setup_motion_controls() -> void:
 	var controls := VBoxContainer.new()
 	# Resume and exit remain usable while the rest of the scene tree is paused.
 	controls.process_mode = Node.PROCESS_MODE_ALWAYS
+	controls.z_index = 10
 	controls.position = Vector2(16, 16)
 	add_child(controls)
 	_motion_status = Label.new()
@@ -79,6 +104,11 @@ func _setup_motion_controls() -> void:
 	controls.add_child(_pause_button)
 	_clock_label = Label.new()
 	controls.add_child(_clock_label)
+	_score_label = Label.new()
+	_score_label.text = "Score 0  |  Combo 0"
+	controls.add_child(_score_label)
+	_judgement_label = Label.new()
+	controls.add_child(_judgement_label)
 	var back := Button.new()
 	back.text = "Back"
 	back.pressed.connect(_on_Back_pressed)
@@ -87,6 +117,7 @@ func _setup_motion_controls() -> void:
 
 func _clear_motion_nodes() -> void:
 	motion_ready = false
+	judge.clear_input()
 	for node in [gyro_initializer, gyro_agent]:
 		if is_instance_valid(node):
 			remove_child(node)
@@ -210,7 +241,7 @@ func initialize_chart_data() -> bool:
 	if bpm_map.configure(chart_data.metadata) != OK:
 		push_error(bpm_map.error_message)
 		return false
-	if chart_timeline.configure(chart_data.notes, bpm_map, Globals.render_timing) != OK:
+	if chart_timeline.configure(chart_data.notes, bpm_map, NoteProjection.lead_beats(Globals.note_distance, Globals.note_speed)) != OK:
 		push_error(chart_timeline.error_message)
 		return false
 	metas.clear()
@@ -237,7 +268,39 @@ func _on_chart_clock_changed(seconds: float) -> void:
 	for note in chart_timeline.take_visible(seconds):
 		active_notes[note.id] = note
 		note_spawned.emit(note)
+	_update_judgement(seconds)
+	note_view.update_notes(active_notes.values(), seconds, _device_angle, Globals.note_size, get_viewport_rect().size)
+	if not _finished and seconds >= _end_time and score.results.size() == score.weights.size():
+		_finished = true
+		playback.stop()
+		_clear_motion_nodes()
+		var achievement: String = score.achievement()
+		_judgement_label.text = "Completed  |  %s  |  %s" % [score.grade(), achievement]
 	_update_playback_controls()
+
+func _update_judgement(seconds: float) -> void:
+	var valid: bool = motion_ready and is_instance_valid(gyro_agent) and gyro_agent.angle_valid
+	var accel := 0.0
+	var accel_valid := false
+	if valid:
+		_device_angle = gyro_agent.output_angle_rad
+		accel = gyro_agent.angular_acceleration_rad_s2
+		accel_valid = gyro_agent.acceleration_valid
+	var screen := get_viewport_rect().size
+	judge.set_geometry(screen * .5, screen.x, screen.x * NoteProjection.RING_RADIUS_RATIO)
+	judge.advance(seconds, _device_angle, valid, accel, accel_valid)
+
+func _on_note_judged(id: int, result: String, _error: float, detail: String) -> void:
+	# Confirmation can precede visual release; a held Slide still blocks shared touches.
+	chart_timeline.resolve_note(id, result)
+	score.record(id, result)
+	_score_label.text = "Score %d  |  %s  |  Combo %d" % [score.score(), score.grade(), score.combo]
+	_judgement_label.text = result.capitalize()
+	if Globals.show_timing_feedback and detail != "":
+		_judgement_label.text += "  " + detail
+
+func _on_note_released(id: int) -> void:
+	active_notes.erase(id)
 
 
 func _on_playback_rewound(previous: float, _current: float) -> void:
@@ -246,18 +309,12 @@ func _on_playback_rewound(previous: float, _current: float) -> void:
 	for note_node in notes_container.get_children():
 		note_node.queue_free()
 	chart_timeline.rewind_to(previous)
+	judge.rewind(previous, _current)
 	notes_cleared_for_rewind.emit()
 
 
-func register_note_result(id: int, result: String) -> void:
-	if not active_notes.has(id) or playback.state != LevelPlayback.State.RUNNING:
-		return
-	chart_timeline.resolve_note(id, result)
-	active_notes.erase(id)
-
-
 func _on_pause_pressed() -> void:
-	if not _application_focused or is_instance_valid(gyro_initializer):
+	if _finished or not _application_focused or is_instance_valid(gyro_initializer):
 		return
 	if get_tree().paused:
 		get_tree().paused = false
@@ -281,13 +338,22 @@ func _exit_tree() -> void:
 		playback.stop()
 
 func _input(event):
-	# handle input
-	if event is InputEventScreenTouch:
-		handle_touch_input(event)
+	# A finger released over a pause/menu button must not leave a stuck contact.
+	if event is InputEventScreenTouch and not event.pressed:
+		judge.release_touch(event.index)
 
-func handle_touch_input(touch_event):
-	# handle touch input
-	pass
+func _unhandled_input(event):
+	if not _level_loaded or _finished or get_tree().paused or playback.state != LevelPlayback.State.RUNNING:
+		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		playback.sync_now()
+		if _finished or playback.state != LevelPlayback.State.RUNNING:
+			return
+		if event is InputEventScreenTouch:
+			if event.pressed: judge.press(event.index, event.position)
+		else:
+			judge.move(event.index, event.position)
+		note_view.update_notes(active_notes.values(), chart_seconds, _device_angle, Globals.note_size, get_viewport_rect().size)
 
 func _on_Back_pressed():
 	if is_instance_valid(playback):

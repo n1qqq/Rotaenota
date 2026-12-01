@@ -64,6 +64,9 @@ func pause(force: bool = false) -> bool:
 	if state != State.RUNNING or (not force and not can_pause()):
 		return false
 	_capture_wall_time()
+	# A clock listener may finish the chart while synchronizing this last tick.
+	if state != State.RUNNING:
+		return false
 	state = State.PAUSED
 	player.stream_paused = true
 	state_changed.emit()
@@ -106,6 +109,9 @@ func _exit_tree() -> void:
 
 
 func _process(_delta: float) -> void:
+	_capture_wall_time()
+
+func sync_now() -> void:
 	_capture_wall_time()
 
 

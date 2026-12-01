@@ -23,13 +23,13 @@ chart_seconds = elapsed_seconds - initial_lead
 
 这是面向单首短曲的系统时钟方案，参照 [Godot 4.4 音频同步说明](https://docs.godotengine.org/en/4.4/tutorials/audio/sync_with_audio.html)。它不持续用音频硬件时钟纠偏；实际输出延迟取决于驱动估算，长时间漂移、蓝牙和移动设备音画同步仍需实测。测试的 `manual_clock` 用于确定性推进，关闭输出延迟补偿后检查逻辑边界，不代表物理扬声器的测量。
 
-播放器作为关卡子节点创建，采用 `PROCESS_MODE_ALWAYS` 并显式控制暂停，保证菜单仍可恢复/退出。退出立即停止；场景释放时播放器一起释放。歌曲结束后时间轴继续运行，结算流程尚未实现。
+播放器作为关卡子节点创建，采用 `PROCESS_MODE_ALWAYS` 并显式控制暂停，保证菜单仍可恢复/退出。退出立即停止；场景释放时播放器一起释放。歌曲结束且最后音符完成后停止时钟与传感器，显示分数等级和成就。
 
 ## BPM 映射
 
 `bpm_map.gd` 对 BPM 变化点按拍排序，逐段累计 `拍差 × 60 / BPM`。变化点当拍即使用新 BPM；同拍多次声明取最后一次。第 0 拍默认 120 BPM，可由谱面覆盖。负拍与负秒按第 0 拍的 BPM 外推。
 
-BPM 必须为有限正数，变化拍必须为有限非负数，非法数据拒绝启动。`beat_to_seconds()` 与 `seconds_to_beat()` 提供双向映射。音符出现时刻为 `beat_to_seconds(note_beat - render_timing)`，而非使用当前 BPM 把提前拍数粗略转换成固定秒数。
+BPM 必须为有限正数，变化拍必须为有限非负数，非法数据拒绝启动。`beat_to_seconds()` 与 `seconds_to_beat()` 提供双向映射。音符提前拍数为 `note_distance × 4 / note_speed`，出现时刻由 `beat_to_seconds(note_beat - lead_beats)` 计算，并至少提前 160 ms 显示；跨变速区间按拍数积分。
 
 ## 暂停与回滚
 
@@ -44,11 +44,11 @@ BPM 必须为有限正数，变化拍必须为有限非负数，非法数据拒�
 
 `chart_timeline.gd` 以谱面源数组下标作为稳定 ID，同拍和弦不会合并。`take_visible()` 在每轮播放中到达出现时刻后只返回一次，并记入 `shown_ids`；回滚时重新建立本轮出现记录。
 
-`level.gd` 发出 `note_spawned(note)`，其中包含原始字段及 `id`、`beat`、`time_seconds`、`spawn_seconds`；渲染器可订阅创建节点。判定层调用 `register_note_result(id, result)` 登记结果（例如 `perfect+` / `perfect` / `good` / `miss`）。
+`level.gd` 发出 `note_spawned(note)`，其中包含原始字段及 `id`、`beat`、`time_seconds`、`spawn_seconds`。当前统一渲染器读取活动音符绘制；判定引擎用 `judged` 信号登记确认结果（`perfect+` / `perfect` / `good` / `miss`），用 `released` 信号移除活动音符。两者分开，以保留提前确认、等待 timing 释放的音符。
 
 回滚时清空活动音符及 `Notes` 容器，发出 `notes_cleared_for_rewind`，清除本轮出现记录并保留所有判定结果。筛选下限为暂停前的谱面时间减 0.2 秒：判定时间早于下限的音符不再发出，恰好在下限或之后的未判定音符可以重新出现。已有任何判定结果（包括 perfect+、perfect、good、miss）的音符始终排除。筛选不使用音符提前出现的时刻，也不使用回滚后的时间。
 
-允许重现的音符若已在回滚起点之前开始接近，会在恢复的首个时钟更新中立即重新发出；其他音符等到出现时刻再发出。后续暂停只会推进筛选下限，不会复活更早已排除的音符。当前尚未实现渲染与自动 Miss 判定，因此这些接口只建立时间和去重契约。
+允许重现的音符若已在回滚起点之前开始接近，会在恢复的首个时钟更新中立即重新发出；其他音符等到出现时刻再发出。后续暂停只会推进筛选下限，不会复活更早已排除的音符。判定引擎同步重置队列和输入历史，但保留确认结果与得分；超时自动 Miss。
 
 ## 验证
 

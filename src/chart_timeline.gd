@@ -32,7 +32,8 @@ func configure(source_notes: Array, bpm_map: RefCounted, lead_beats: float) -> E
 		note["id"] = id
 		note["beat"] = beat
 		note["time_seconds"] = bpm_map.beat_to_seconds(beat)
-		note["spawn_seconds"] = bpm_map.beat_to_seconds(beat - lead_beats)
+		# Even at extreme tempo/speed, a hittable note must already be visible.
+		note["spawn_seconds"] = minf(bpm_map.beat_to_seconds(beat - lead_beats), note.time_seconds - .160)
 		notes.append(note)
 	notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.spawn_seconds == b.spawn_seconds:

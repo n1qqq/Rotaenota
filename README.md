@@ -2,7 +2,7 @@
 
 使用 Godot 4.4 / GDScript 探索 Rotaeno 核心游玩逻辑的原型：通过转动设备改变音符相对玩家的角度，再结合触摸完成判定。
 
-**当前处于框架阶段，尚不能完整游玩。** 已有主菜单、选曲、设置、谱面文本解析、传感器校准、三种输入模式的角度输出，以及音频播放、变速谱时间映射和暂停回滚；音符绘制、运动、判定和计分尚未实现。详见 [体感输入说明](docs/gyroscope-review.md) 和 [播放时间约定](docs/playback-clock.md)。
+**当前为可验证核心流程的游玩原型，尚未完成手机实测。** 已有菜单、音频与变速谱时间映射、传感器校准、伪 3D 音符显示、五类音符判定、计分等级及暂停回滚。Clear Rate 规则和 Line 装饰尚未实现。详见 [游玩规则](docs/gameplay-rules.md)、[体感输入说明](docs/gyroscope-review.md) 和 [播放时间约定](docs/playback-clock.md)。
 
 ## 运行
 
@@ -30,6 +30,10 @@
 | `src/level_playback.gd` | 共用播放时钟、音频延迟、静默开场、暂停与两秒回滚 |
 | `src/bpm_map.gd` | 分段 BPM 的拍数与秒数双向映射 |
 | `src/chart_timeline.gd` | 音符出现调度、稳定 ID、出现与判定记录 |
+| `src/gameplay_judge.gd` / `src/judgement_rules.gd` | 待判队列、时间与空间窗口、最佳候选、释放与触区阻挡 |
+| `src/input_history.gd` | 滚动触控轨迹、旋转总路程和 Catch 角度穿越 |
+| `src/note_projection.gd` / `src/gameplay_view.gd` | 伪 3D 投影、径向拉伸、设备相对角度和绘制层级 |
+| `src/play_score.gd` | Slide 权重、整数计分、连击、成绩等级与成就 |
 | `src/gyroscope_initializer.gd` | 连续静止采样、重力方向与三轴陀螺仪零偏估计、成功/失败信号 |
 | `src/gyroscope_agent.gd` | 三种输入模式的角度、角速度、角加速度与有效状态 |
 | `src/motion_math.gd` | 传感器读取、姿态范围、角度与 Catch 双侧角差 |
@@ -37,6 +41,7 @@
 | `tests/preferences_test.gd` | 设置文件首次保存、读取容错回归测试 |
 | `tests/settings_test.gd` | 设置翻页、大小调整按钮、范围和页面状态验证 |
 | `tests/playback_test.gd` | BPM、offset、音频暂停回滚、音符去重和退出生命周期测试 |
+| `tests/gameplay_test.gd` | 判定边界、公共触区、轨迹、计分、显示几何及关卡集成验证 |
 | `demo/demo_0/` | 有音频和谱面的最小示例，目前只有一个音符 |
 | `demo/demo_1/` | 不完整的配置示例；缺少歌曲和谱面，`config.json2` 不会被读取 |
 | `res/` | 面板、背景、默认封面与七张音符贴图 |
@@ -44,7 +49,7 @@
 | `*.uid` / `*.import` | 脚本 UID 和资源导入设置 |
 | `.godot/` | Godot 自动生成缓存，已由 `.gitignore` 排除 |
 
-主流程是 `main_menu → level_select → level`，设置面板挂在选曲界面下，打开时暂停场景树。关卡的 `Notes` 目前只是空的 Node；两层面板和背景由 TextureRect 显示。还没有实际的三维场景、音符节点或判定圈逻辑。
+主流程是 `main_menu → level_select → level`，设置面板挂在选曲界面下，打开时暂停场景树。两层面板和背景由 TextureRect 显示，音符由统一 Node2D 按透视比例绘制，判定圈以屏幕宽度决定尺寸。使用二维绘制实现伪 3D；`Notes` 容器保留作扩展用途。
 
 ## 曲包
 
@@ -112,7 +117,7 @@ offset 定义为**音频延迟**，单位 ms。`+100` 表示音乐比谱面晚 1
 
 Pause 冻结音频和谱面；应用失焦或转入后台同样进入暂停，返回前台后等待手动 Resume。Resume 自动重新校准，成功后再将音频和谱面回滚两秒；校准失败则返回暂停，再次 Resume 可重试。没有独立的 Recalibrate 按钮。回放这两秒期间禁用主动暂停。回滚至音频开头以前时播放静默。Back 停止并释放音频，返回选曲。
 
-恢复时按音符判定时间筛选：早于暂停时间戳 200 ms 的音符不再出现；恰好在前 200 ms、以内及暂停之后的未判定音符正常出现，即使之前已提前显示。已有 perfect+、perfect、good、miss 等判定结果的音符均不再出现。当前提供调度信号与结果登记接口，尚无实际音符渲染器。详细状态与接口见 [播放时间约定](docs/playback-clock.md)。
+恢复时按音符判定时间筛选：早于暂停时间戳 200 ms 的音符不再出现；恰好在前 200 ms、以内及暂停之后的未判定音符正常出现，即使之前已提前显示。已有 perfect+、perfect、good、miss 等确认结果的音符均不再出现。暂存 Good 仍可在判定窗内升级；提前确认 Perfect+ 的音符按类型等待 timing 释放。详细状态与接口见 [播放时间约定](docs/playback-clock.md)。
 
 ## 空间与体感模型
 
@@ -120,7 +125,9 @@ Pause 冻结音频和谱面；应用失焦或转入后台同样进入暂停，�
 
 Catch 在设备正左和正右各有判定点，因此设备旋转 180° 后可由另一侧接住同一角位置的音符。Rotate 按旋转角加速度判定，与起始设备角度无关。两者均不需要保存设备累计转过的圈数；角度 wrap 本身不是缺陷。
 
-角度统一使用弧度，逆时针为正。HANDHOLD 和 ACCEL 以屏幕上方朝上时的屏幕右侧为固定 0°，不随校准持握角改变；DESKTOP 以校准完成时的屏幕右侧为 0°。忽略 phi 的判定，并不意味着可以忽略设备倾斜对传感器坐标的影响。当前代码提供了体感输出，尚未接到音符绘制或完整判定上，公式及有效范围见 [角度模型](docs/gyroscope-review.md#角度模型)。
+角度统一使用弧度，逆时针为正。HANDHOLD 和 ACCEL 以屏幕上方朝上时的屏幕右侧为固定 0°，不随校准持握角改变；DESKTOP 以校准完成时的屏幕右侧为 0°。音符屏幕角为谱面角减设备角；绘图时反转屏幕 Y。体感输出已接入显示、Catch、Flick 与 Rotate，公式及有效范围见 [角度模型](docs/gyroscope-review.md#角度模型)。
+
+Tap 的 Perfect+ / Perfect / Good 分别为 ±40 / ±80 / ±120 ms；其他类型的 Perfect+ 使用 ±80 ms，Good 使用 ±120 ms，Slide 无 Good。Tap/Slide 共用触区时存在时间顺序阻挡；Flick/Catch/Rotate 独立检查。Rotate 使用有方向的角加速度，暂定 Perfect+ 约 1172°/s²，Good 为一半，仍需实机调节。完整空间条件、释放时机和计分公式见 [游玩规则](docs/gameplay-rules.md)。
 
 ## 设置与当前缺口
 
@@ -134,9 +141,9 @@ Catch 在设备正左和正右各有判定点，因此设备旋转 180° 后可�
 
 DESKTOP 指设备平放的使用方式。三种模式现已分别计算角度；HANDHOLD / DESKTOP 积分三轴陀螺仪，ACCEL 从平滑后的加速度重力投影估计角度。调用方须检查 `angle_valid` 和 `acceleration_valid`。暂停、失焦、输入中断或进入不支持姿态后需要重新校准；DESKTOP 的零点随新校准更新。
 
-默认流速为 4，界面范围 1–8；默认音频延迟为 0 ms，范围 ±2000 ms。`render_timing = 4` 表示音符提前四拍进入调度，跨 BPM 变化时按拍数计算出现时间。流速与 `render_pool = 128` 尚未接入音符运动和对象池。
+默认流速为 4，界面范围 1–8；默认音频延迟为 0 ms，范围 ±2000 ms。提前拍数为 `note_distance × 4 / note_speed`，再按分段 BPM 换算出现时间，至少提前 160 ms。旧 `render_timing` 配置保留兼容读写，关卡不再用它决定出现时间；`render_pool = 128` 尚未用于对象池。
 
-设置底部使用 Previous / Next 切换两页：第一页为输入模式、速度和延迟；第二页顶部左半区域显示 Pause on sensor failure 开关，不显示解释文本，原速度区显示 Note size，原延迟区显示 Note Distance。音符大小默认 1，音符距离默认 5，均为 1–10，使用 ±1、±0.1、±0.01 按钮调整，分别保存为 `note_size` 和 `note_distance`；实际音符渲染尚未实现，这两个设置暂不影响画面。翻页保留修改，点击 SET! 保存两页的设置。
+设置底部使用 Previous / Next 切换两页：第一页为输入模式、速度和延迟；第二页顶部左半区域显示 Pause on sensor failure，右半显示 Show EARLY/LATE/OFF，原速度区显示 Note size，原延迟区显示 Note Distance。音符大小默认 1，音符距离默认 5，均为 1–10，使用 ±1、±0.1、±0.01 按钮调整，分别保存为 `note_size` 和 `note_distance`，已应用于绘制尺寸与接近时间。EARLY/LATE/OFF 默认关闭，开启后按类型与判定显示时机/偏离提示。翻页保留修改，点击 SET! 保存两页的设置。
 
 **传感器失效时暂停（默认关闭）**：开启后，采样失败、读数异常或设备姿态不受支持时会自动暂停。关闭时播放继续，可通过暂停后恢复来重新校准。此设置不影响应用失焦或进入后台时的自动暂停。
 
@@ -151,6 +158,7 @@ godot --headless --path . --script tests/motion_test.gd
 godot --headless --path . --script tests/preferences_test.gd
 godot --headless --path . --script tests/settings_test.gd
 godot --headless --path . --script tests/playback_test.gd
+godot --headless --path . --script tests/gameplay_test.gd
 ```
 
 体感测试通过 `feed_sample(gyro, gravity, delta)` 输入已知三维姿态对应的数据，验证三种模式、校准零偏、跨 ±π、30/60/120 FPS、Catch 半圈等价、Rotate 加减速和实际关卡节点生命周期。测试不会修改用户偏好文件。通过模拟测试不代表已经验证手机噪声、漂移和延迟。
@@ -160,7 +168,7 @@ godot --headless --path . --script tests/playback_test.gd
 继续开发的主要顺序：
 
 1. 在手机上验证体感方向、漂移和滤波延迟，调节校准及判定阈值。
-2. 实现音符池、接近动画、触摸角度转换及各类音符判定。
-3. 补齐计分、结果、曲包配置校验和移动设备音画同步实测。
+2. 确定 Clear Rate 公式与通关阈值，补齐 Clear / Fail 和结果界面。
+3. 完善 Line 装饰、曲包配置校验和移动设备音画同步实测。
 
-当前列表项会在触摸按下和松开时各触发一次选择；音符贴图虽已存在，还未被游戏脚本使用。
+当前列表项会在触摸按下和松开时各触发一次选择；示例曲包只有一个 Slide，复杂谱面通过合成测试验证。

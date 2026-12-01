@@ -16,6 +16,7 @@ func run() -> void:
 	var globals = root.get_node("Globals")
 	var old_size: float = globals.note_size
 	var old_distance: float = globals.note_distance
+	var old_feedback: bool = globals.show_timing_feedback
 	var old_speed: float = globals.note_speed
 	var old_offset: int = globals.offset
 	var panel = load("res://scn/settings.tscn").instantiate()
@@ -35,6 +36,9 @@ func run() -> void:
 		and panel.sensor_options.position.x + panel.sensor_options.size.x <= panel.size.x * .5 + 1,
 		"Sensor toggle occupies the left half of the header: %s / %s, panel %s" % [panel.sensor_options.get_rect(), panel.gyro_button.get_rect(), panel.size])
 	check(panel.sensor_options.get_child_count() == 1, "Sensor explanation removed")
+	check(panel.feedback_toggle.visible, "Timing feedback option is on page two")
+	panel.feedback_toggle.button_pressed = not old_feedback
+	check(globals.show_timing_feedback != old_feedback, "Timing feedback toggle updates preference")
 	globals.note_distance = 5.0
 	for button in ["ttt", "tt", "t"]:
 		panel.distance_ctrls.get_node(button).pressed.emit()
@@ -71,5 +75,6 @@ func run() -> void:
 	paused = false
 	globals.note_size = old_size
 	globals.note_distance = old_distance
+	globals.show_timing_feedback = old_feedback
 	print("Settings tests: %d failures" % failures)
 	quit(0 if failures == 0 else 1)
