@@ -24,10 +24,11 @@ func defaults() -> void:
 	config.offset = 0
 	config.render_timing = 4.0
 	config.render_pool = 128
+	config.pause_on_sensor_failure = false
 
 
 func snapshot() -> Array:
-	return [config.gyro_type, config.note_speed, config.offset, config.render_timing, config.render_pool]
+	return [config.gyro_type, config.note_speed, config.offset, config.render_timing, config.render_pool, config.pause_on_sensor_failure]
 
 
 func write_fixture(content: String) -> void:
@@ -55,6 +56,7 @@ func run() -> void:
 	config.offset = -123
 	config.render_timing = 6.5
 	config.render_pool = 256
+	config.pause_on_sensor_failure = true
 	var expected = snapshot()
 	check(config.save_config(fixture_path) == OK, "Overwriting preferences must succeed")
 	defaults()
@@ -70,9 +72,11 @@ func run() -> void:
 	defaults()
 	write_fixture('{"note_speed": 5.5, "unknown_future_setting": true}')
 	config.load_config(fixture_path)
-	check(snapshot() == [0, 5.5, 0, 4.0, 128], "Partial config must load valid fields")
+	check(snapshot() == [0, 5.5, 0, 4.0, 128, false], "Partial config must load valid fields")
 
 	for content in [
+		'{"pause_on_sensor_failure": "true"}',
+		'{"pause_on_sensor_failure": 1}',
 		'{"gyro_type": 1.5, "note_speed": "fast", "offset": false, "render_timing": null, "render_pool": []}',
 		'{"gyro_type": 3, "note_speed": 9, "offset": -2001, "render_timing": 0, "render_pool": 0}',
 		'{"gyro_type": -1, "note_speed": 0, "offset": 0.5, "render_timing": -1, "render_pool": 1.5}'
@@ -85,7 +89,7 @@ func run() -> void:
 	defaults()
 	write_fixture('{"gyro_type": "bad", "note_speed": 8, "offset": 2000, "render_timing": 0.5, "render_pool": 1}')
 	config.load_config(fixture_path)
-	check(snapshot() == [0, 8.0, 2000, 0.5, 1], "One invalid field must not block valid fields")
+	check(snapshot() == [0, 8.0, 2000, 0.5, 1, false], "One invalid field must not block valid fields")
 	check(not config._valid_number(INF, 0, INF), "Infinity must be rejected")
 	check(not config._valid_number(NAN, 0, INF), "NaN must be rejected")
 	check(config.save_config(fixture_dir.path_join("missing/preferences.json")) != OK,

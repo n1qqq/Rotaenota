@@ -233,7 +233,8 @@ func test_lifecycle() -> void:
 		init.feed_sample(Vector3.ZERO, Vector3.ZERO, DT)
 	check(not level.motion_ready and level.gyro_agent == null and level.gyro_initializer == null,
 		"Failure never starts an agent")
-	level.start_motion_calibration()
+	level._on_pause_pressed()
+	await process_frame
 	complete_level_calibration(level)
 	check(level.motion_ready, "Retry can complete calibration")
 	level.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)

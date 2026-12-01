@@ -2,6 +2,8 @@ extends Node
 
 enum GYRO { HANDHOLD, DESKTOP, ACCEL }
 
+var pause_on_sensor_failure := false
+
 const settings_path = "user://preferences.json"
 @onready var current_level_info: Dictionary
 @onready var bg_brightness := .5
@@ -27,6 +29,8 @@ func load_config(path: String = settings_path) -> void:
 		push_warning("Invalid preferences JSON; keeping current settings.")
 		return
 	var data: Dictionary = json.data
+	if data.get("pause_on_sensor_failure") is bool:
+		pause_on_sensor_failure = data.pause_on_sensor_failure
 	# JSON numbers may be floats. Reject invalid fields individually so older
 	# configurations can omit keys without losing their valid settings.
 	if _valid_number(data.get("gyro_type"), GYRO.HANDHOLD, GYRO.ACCEL, true):
@@ -56,6 +60,7 @@ func save_config(path: String = settings_path) -> Error:
 		push_warning("Could not save preferences: %s" % error_string(open_error))
 		return open_error
 	file.store_string(JSON.stringify({
+		"pause_on_sensor_failure": pause_on_sensor_failure,
 		"gyro_type": gyro_type,
 		"note_speed": note_speed,
 		"offset": offset,

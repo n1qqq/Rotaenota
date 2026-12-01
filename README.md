@@ -8,7 +8,7 @@
 
 1. 使用 Godot **4.4.1 Standard** 导入根目录的 `project.godot`，等待资源导入。
 2. 按 F6 可查看单独的界面；完整入口使用 F5，从主菜单点击进入选曲。
-3. 项目已启用鼠标模拟触摸，桌面可以操作菜单。选择 `demo_0` 对应歌曲并点击 START 后，按所选模式持握并静止两秒完成校准。八秒内未得到连续有效样本会显示失败，可点击 Recalibrate 重试或 Back 返回；无手机传感器的普通桌面运行会进入失败状态。
+3. 项目已启用鼠标模拟触摸，桌面可以操作菜单。选择 `demo_0` 对应歌曲并点击 START 后，按所选模式持握并静止两秒完成校准。八秒内未得到连续有效样本会显示失败并进入暂停，可点击 Resume 重试或 Back 返回；无手机传感器的普通桌面运行会进入失败状态。
 4. 真实传感器输入需要导出至具备相应传感器的 Android / iOS 设备。Windows 上的普通运行不会提供手机的传感器读数；桌面调试需要注入模拟数据。[Godot Input 文档](https://docs.godotengine.org/en/4.4/classes/class_input.html)
 
 项目使用 Mobile 渲染器，无 C# 或第三方插件依赖。`export_presets.cfg` 包含 Windows Desktop、Android 和 iOS 预设，导出路径尚为空，移动平台仍需安装对应导出模板并配置 SDK / 签名。打包时应将 `*.json, *.txt` 加入非资源文件导出过滤器，确保配置和谱面被包含；当前预设的 `include_filter` 为空。
@@ -109,7 +109,7 @@ offset 定义为**音频延迟**，单位 ms。`+100` 表示音乐比谱面晚 1
 | 0 ms | 第 2 秒 | 第 2 秒 |
 | +100 ms | 第 2.1 秒 | 第 2 秒 |
 
-Pause 冻结音频和谱面；Resume 先重新校准，再将两者回滚两秒。回放这两秒期间禁用暂停和手动重新校准。回滚至音频开头以前时播放静默。Back 停止并释放音频，返回选曲。
+Pause 冻结音频和谱面；应用失焦或转入后台同样进入暂停，返回前台后等待手动 Resume。Resume 自动重新校准，成功后再将音频和谱面回滚两秒；校准失败则返回暂停，再次 Resume 可重试。没有独立的 Recalibrate 按钮。回放这两秒期间禁用主动暂停。回滚至音频开头以前时播放静默。Back 停止并释放音频，返回选曲。
 
 音符一经调度出现便记录 ID，回滚不会清除记录，已经出现的音符（含成功、失败、尚未判定）都不会再次出现。当前提供调度信号与结果登记接口，尚无实际音符渲染器。详细状态与接口见 [播放时间约定](docs/playback-clock.md)。
 
@@ -134,6 +134,8 @@ Catch 在设备正左和正右各有判定点，因此设备旋转 180° 后可�
 DESKTOP 指设备平放的使用方式。三种模式现已分别计算角度；HANDHOLD / DESKTOP 积分三轴陀螺仪，ACCEL 从平滑后的加速度重力投影估计角度。调用方须检查 `angle_valid` 和 `acceleration_valid`。暂停、失焦、输入中断或进入不支持姿态后需要重新校准；DESKTOP 的零点随新校准更新。
 
 默认流速为 4，界面范围 1–8；默认音频延迟为 0 ms，范围 ±2000 ms。`render_timing = 4` 表示音符提前四拍进入调度，跨 BPM 变化时按拍数计算出现时间。流速与 `render_pool = 128` 尚未接入音符运动和对象池。
+
+**Pause on sensor failure** (default: Off): Automatically pause on sampling failure, abnormal readings, or an unsupported device pose. When off, playback continues; pause and resume to recalibrate. This preference does not disable pausing when the app loses focus or enters the background.
 
 设置使用 `user://preferences.json`，首次保存会自动创建文件。配置缺失时使用默认值；JSON 损坏或顶层不是对象时保留当前设置并输出警告。字段逐项验证，缺失、类型错误或超出范围的值不会覆盖当前值（启动时为默认值），其他有效字段仍会加载。读写失败会输出警告；保存逻辑集中在 `Globals.save_config()`。
 

@@ -154,6 +154,8 @@ func test_scene() -> void:
 	var globals = root.get_node("Globals")
 	var old_pack: Dictionary = globals.current_level_info
 	var old_mode: int = globals.gyro_type
+	var old_sensor_pause: bool = globals.pause_on_sensor_failure
+	globals.pause_on_sensor_failure = false
 	globals.gyro_type = 0
 	globals.current_level_info = {"path": "res://demo/demo_0/", "config": JSON.parse_string(FileAccess.get_file_as_string("res://demo/demo_0/config.json"))}
 	var level = load("res://scn/level.tscn").instantiate()
@@ -179,6 +181,38 @@ func test_scene() -> void:
 	level.playback.advance(2.1)
 	level._on_pause_pressed()
 	check(paused, "Scene can pause again after replay")
+	check(level._pause_panel.visible, "Pause panel is visible while paused")
+	level._on_pause_pressed()
+	await process_frame
+	check(not paused and not level._pause_panel.visible and level.gyro_initializer != null,
+		"Resume automatically starts calibration")
+	calibrate(level)
+	level.playback.advance(2.1)
+	level.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(paused and level.playback.state == Playback.State.PAUSED, "Focus loss enters pause")
+	level.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	await process_frame
+	check(paused and level.gyro_initializer == null, "Focus return waits for explicit Resume")
+	level._on_pause_pressed()
+	await process_frame
+	calibrate(level)
+	level.playback.advance(2.1)
+	level.gyro_agent.feed_sample(Vector3.ZERO, Vector3.ZERO, 0.016)
+	level._physics_process(0.016)
+	check(not paused and level.playback.state == Playback.State.RUNNING and not level.motion_ready,
+		"Sensor failure does not pause when option is off")
+	level._on_pause_pressed()
+	level._on_pause_pressed()
+	await process_frame
+	calibrate(level)
+	level.playback.advance(2.1)
+	globals.pause_on_sensor_failure = true
+	level.gyro_agent.feed_sample(Vector3.ZERO, Vector3.ZERO, 0.016)
+	level._physics_process(0.016)
+	check(paused and level.playback.state == Playback.State.PAUSED, "Sensor failure pauses when enabled")
+	level.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	level.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	check(paused, "Mobile app resume stays in pause menu")
 	var player_ref: WeakRef = weakref(level.playback.player)
 	level._on_Back_pressed()
 	await process_frame
@@ -188,6 +222,7 @@ func test_scene() -> void:
 		await process_frame
 	globals.current_level_info = old_pack
 	globals.gyro_type = old_mode
+	globals.pause_on_sensor_failure = old_sensor_pause
 
 
 func run() -> void:

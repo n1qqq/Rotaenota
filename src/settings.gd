@@ -8,6 +8,19 @@ func _ready():
 	gyro_button.offset_top = viewport.y * .1
 	speed_ctrls.offset_top = viewport.y * .3
 	offset_ctrls.offset_top = viewport.y * .45
+	var sensor_options := VBoxContainer.new()
+	sensor_options.position = Vector2(viewport.x * .03, viewport.y * .53)
+	sensor_options.size.x = viewport.x * .6
+	add_child(sensor_options)
+	var sensor_pause := CheckButton.new()
+	sensor_pause.text = "Pause on sensor failure"
+	sensor_pause.button_pressed = Globals.pause_on_sensor_failure
+	sensor_pause.toggled.connect(func(enabled: bool): Globals.pause_on_sensor_failure = enabled)
+	sensor_options.add_child(sensor_pause)
+	var sensor_help := Label.new()
+	sensor_help.text = "Automatically pause on sampling failure, abnormal readings, or an unsupported device pose.\nOff by default. When off, playback continues; pause and resume to recalibrate."
+	sensor_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sensor_options.add_child(sensor_help)
 	back_button.pressed.connect(_on_back_button_pressed)
 	gyro_button.item_selected.connect(_on_gyro_selected)
 	for item in speed_ctrls.get_children():

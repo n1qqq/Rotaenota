@@ -17,11 +17,11 @@ var chart_beat := 0.0
 var active_notes: Dictionary = {}
 var _pause_button: Button
 var _clock_label: Label
+var _pause_panel: VBoxContainer
 var gyro_initializer: Node
 var gyro_agent: Node
 var motion_ready := false
 var _motion_status: Label
-var _retry_calibration: Button
 var _application_focused := true
 var _level_loaded := false
 @onready var bg = $Aspect2/Background
@@ -68,10 +68,11 @@ func _setup_motion_controls() -> void:
 	add_child(controls)
 	_motion_status = Label.new()
 	controls.add_child(_motion_status)
-	_retry_calibration = Button.new()
-	_retry_calibration.text = "Recalibrate"
-	_retry_calibration.pressed.connect(start_motion_calibration)
-	controls.add_child(_retry_calibration)
+	_pause_panel = VBoxContainer.new()
+	controls.add_child(_pause_panel)
+	var pause_title := Label.new()
+	pause_title.text = "Paused"
+	_pause_panel.add_child(pause_title)
 	_pause_button = Button.new()
 	_pause_button.text = "Pause"
 	_pause_button.pressed.connect(_on_pause_pressed)
@@ -104,8 +105,8 @@ func start_motion_calibration() -> void:
 		playback.pause(true)
 	_clear_motion_nodes()
 	_motion_status.text = "Hold still for calibration (2 seconds)."
-	_retry_calibration.disabled = true
 	gyro_initializer = GyroInitializer.new()
+	gyro_initializer.process_mode = Node.PROCESS_MODE_ALWAYS
 	gyro_initializer.mode = Globals.gyro_type
 	gyro_initializer.completed.connect(_on_motion_calibrated)
 	gyro_initializer.failed.connect(_on_motion_calibration_failed)
@@ -129,8 +130,7 @@ func _on_motion_calibrated(gravity: Vector3, bias: Vector3) -> void:
 	add_child(gyro_agent)
 	motion_ready = true
 	_motion_status.text = "Calibration complete."
-	_retry_calibration.disabled = false
-	if is_instance_valid(playback):
+	if is_instance_valid(playback) and not get_tree().paused:
 		if playback.state == LevelPlayback.State.STOPPED:
 			playback.start()
 		elif playback.state == LevelPlayback.State.PAUSED:
@@ -141,25 +141,25 @@ func _on_motion_calibrated(gravity: Vector3, bias: Vector3) -> void:
 func _on_motion_calibration_failed(reason: String) -> void:
 	_clear_motion_nodes()
 	_motion_status.text = reason
-	_retry_calibration.disabled = false
+	get_tree().paused = true
 	_update_playback_controls()
 
 
 func _notification(what: int) -> void:
 	if not _level_loaded:
 		return
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		_application_focused = false
 		if is_instance_valid(playback):
 			playback.pause(true)
 		_clear_motion_nodes()
+		get_tree().paused = true
 	elif what == NOTIFICATION_PAUSED:
 		if is_instance_valid(playback):
 			playback.pause(true)
 		_clear_motion_nodes()
-	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_APPLICATION_RESUMED:
 		_application_focused = true
-		call_deferred("start_motion_calibration")
 	elif what == NOTIFICATION_UNPAUSED:
 		call_deferred("start_motion_calibration")
 	_update_playback_controls()
@@ -201,7 +201,10 @@ func setup() -> bool:
 func _physics_process(_delta: float) -> void:
 	if motion_ready and is_instance_valid(gyro_agent) and not gyro_agent.is_calibrated:
 		motion_ready = false
-		start_motion_calibration()
+		if Globals.pause_on_sensor_failure:
+			playback.pause(true)
+			get_tree().paused = true
+		_motion_status.text = "Motion input unavailable. Pause and resume to recalibrate."
 
 func initialize_chart_data() -> bool:
 	if bpm_map.configure(chart_data.metadata) != OK:
@@ -254,6 +257,8 @@ func register_note_result(id: int, result: String) -> void:
 
 
 func _on_pause_pressed() -> void:
+	if not _application_focused or is_instance_valid(gyro_initializer):
+		return
 	if get_tree().paused:
 		get_tree().paused = false
 	elif is_instance_valid(playback) and playback.pause():
@@ -265,12 +270,10 @@ func _update_playback_controls() -> void:
 	if not is_inside_tree() or not is_instance_valid(_pause_button) or not is_instance_valid(playback):
 		return
 	_pause_button.text = "Resume" if get_tree().paused else "Pause"
-	_pause_button.disabled = not get_tree().paused and not playback.can_pause()
+	_pause_panel.visible = get_tree().paused
+	_pause_button.disabled = not _application_focused or is_instance_valid(gyro_initializer) or (not get_tree().paused and not playback.can_pause())
 	if playback.state == LevelPlayback.State.RUNNING and playback.is_rewinding():
 		_pause_button.text = "Replaying (%.1f s)" % maxf(0.0, playback.rewind_until_seconds - playback.chart_seconds)
-		_retry_calibration.disabled = true
-	elif motion_ready:
-		_retry_calibration.disabled = false
 
 
 func _exit_tree() -> void:
