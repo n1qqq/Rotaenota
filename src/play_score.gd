@@ -46,6 +46,12 @@ func grade() -> String:
 		if value >= entry[0]: return entry[1]
 	return "F"
 
+# Running chart status, not just the current streak after the last Miss.
+func combo_status() -> String:
+	if counts["miss"] > 0: return "Combo"
+	if counts["good"] > 0: return "F.Combo"
+	return "P.Combo"
+
 # Clear Rate needs a chart/game rule; do not invent a passing threshold.
 func achievement(clear_passed: Variant = null) -> String:
 	if results.size() != weights.size() or weights.is_empty(): return ""

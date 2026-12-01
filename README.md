@@ -35,6 +35,7 @@
 | `src/note_projection.gd` / `src/gameplay_view.gd` | 伪 3D 投影、径向拉伸、设备相对角度和绘制层级 |
 | `src/note_visual.gd` | 可隐藏、复用的单音符绘制实例，由 gameplay_view 管理对象池 |
 | `src/play_score.gd` | Slide 权重、整数计分、连击、成绩等级与成就 |
+| `src/gameplay_hud.gd` | 中央圆形暂停触区、实时 Combo 状态、顶部补零分数和居中暂停面板 |
 | `src/gyroscope_initializer.gd` | 连续静止采样、重力方向与三轴陀螺仪零偏估计、成功/失败信号 |
 | `src/gyroscope_agent.gd` | 三种输入模式的角度、角速度、角加速度与有效状态 |
 | `src/motion_math.gd` | 传感器读取、姿态范围、角度与 Catch 双侧角差 |
@@ -44,6 +45,7 @@
 | `tests/playback_test.gd` | BPM、offset、音频暂停回滚、音符去重和退出生命周期测试 |
 | `tests/gameplay_test.gd` | 判定边界、公共触区、轨迹、计分、显示几何及关卡集成验证 |
 | `tests/render_pool_test.gd` | 万音符预备预算、隐藏显示、实例复用、密集和弦与回滚验证 |
+| `tests/gameplay_hud_test.gd` | 圆形触控、界面布局、数字等宽、分数补零及实时 Combo 状态验证 |
 | `demo/demo_0/` | 有音频和谱面的最小示例，目前只有一个音符 |
 | `demo/demo_1/` | 不完整的配置示例；缺少歌曲和谱面，`config.json2` 不会被读取 |
 | `res/` | 面板、背景、默认封面与七张音符贴图 |
@@ -52,6 +54,8 @@
 | `.godot/` | Godot 自动生成缓存，已由 `.gitignore` 排除 |
 
 主流程是 `main_menu → level_select → level`，设置面板挂在选曲界面下，打开时暂停场景树。两层面板和背景由 TextureRect 显示，音符由对象池中的 Node2D 实例按透视比例绘制，判定圈以屏幕宽度决定尺寸。使用二维绘制实现伪 3D；`Notes` 容器保留作扩展用途。
+
+游玩时点击屏幕正中央的隐形圆形区域暂停，触区直径为屏幕宽度的 1/3，不绘制圆形背景或边框。中央大字显示 Combo 数字，下方小字显示实时状态：全 Perfect+/Perfect 为 P.Combo，出现 Good 但无 Miss 为 F.Combo，出现过 Miss 为 Combo。分数位于顶部正中，固定七位、前导补零；分数与 Combo 使用内置字体的等宽数字，分数额外增加字间距。左上角不显示按钮、校准状态或时钟调试信息；Resume、Back 与校准失败提示位于居中的暂停面板，回滚两秒内中央暂停触区禁用。
 
 ## 曲包
 
@@ -164,6 +168,7 @@ godot --headless --path . --script tests/settings_test.gd
 godot --headless --path . --script tests/playback_test.gd
 godot --headless --path . --script tests/gameplay_test.gd
 godot --headless --path . --script tests/render_pool_test.gd
+godot --headless --path . --script tests/gameplay_hud_test.gd
 ```
 
 体感测试通过 `feed_sample(gyro, gravity, delta)` 输入已知三维姿态对应的数据，验证三种模式、校准零偏、跨 ±π、30/60/120 FPS、Catch 半圈等价、Rotate 加减速和实际关卡节点生命周期。测试不会修改用户偏好文件。通过模拟测试不代表已经验证手机噪声、漂移和延迟。

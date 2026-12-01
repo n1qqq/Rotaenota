@@ -10,6 +10,7 @@ const BpmMap = preload("res://src/bpm_map.gd")
 const ChartTimeline = preload("res://src/chart_timeline.gd")
 const LevelPlayback = preload("res://src/level_playback.gd")
 const GameplayJudge = preload("res://src/gameplay_judge.gd")
+const GameplayHud = preload("res://src/gameplay_hud.gd")
 const GameplayView = preload("res://src/gameplay_view.gd")
 const NoteProjection = preload("res://src/note_projection.gd")
 const PlayScore = preload("res://src/play_score.gd")
@@ -27,13 +28,12 @@ var playback: Node
 var chart_seconds := 0.0
 var chart_beat := 0.0
 var active_notes: Dictionary = {}
-var _pause_button: Button
-var _clock_label: Label
-var _pause_panel: VBoxContainer
+var _hud: Control
+var _pause_panel: ColorRect
 var gyro_initializer: Node
 var gyro_agent: Node
 var motion_ready := false
-var _motion_status: Label
+var _motion_message := ""
 var _application_focused := true
 var _level_loaded := false
 @onready var bg = $Aspect2/Background
@@ -87,34 +87,14 @@ func _ready():
 
 
 func _setup_motion_controls() -> void:
-	var controls := VBoxContainer.new()
-	# Resume and exit remain usable while the rest of the scene tree is paused.
-	controls.process_mode = Node.PROCESS_MODE_ALWAYS
-	controls.z_index = 10
-	controls.position = Vector2(16, 16)
-	add_child(controls)
-	_motion_status = Label.new()
-	controls.add_child(_motion_status)
-	_pause_panel = VBoxContainer.new()
-	controls.add_child(_pause_panel)
-	var pause_title := Label.new()
-	pause_title.text = "Paused"
-	_pause_panel.add_child(pause_title)
-	_pause_button = Button.new()
-	_pause_button.text = "Pause"
-	_pause_button.pressed.connect(_on_pause_pressed)
-	controls.add_child(_pause_button)
-	_clock_label = Label.new()
-	controls.add_child(_clock_label)
-	_score_label = Label.new()
-	_score_label.text = "Score 0  |  Combo 0"
-	controls.add_child(_score_label)
-	_judgement_label = Label.new()
-	controls.add_child(_judgement_label)
-	var back := Button.new()
-	back.text = "Back"
-	back.pressed.connect(_on_Back_pressed)
-	controls.add_child(back)
+	_hud = GameplayHud.new()
+	add_child(_hud)
+	_hud.pause_requested.connect(_on_pause_pressed)
+	_hud.back_requested.connect(_on_Back_pressed)
+	_pause_panel = _hud.pause_panel
+	_score_label = _hud.score_label
+	_judgement_label = _hud.feedback_label
+	_hud.update_score(score.score(), score.combo, score.combo_status())
 
 
 func _clear_motion_nodes() -> void:
@@ -137,7 +117,7 @@ func start_motion_calibration() -> void:
 			return
 		playback.pause(true)
 	_clear_motion_nodes()
-	_motion_status.text = "Hold still for calibration (2 seconds)."
+	_motion_message = ""
 	gyro_initializer = GyroInitializer.new()
 	gyro_initializer.process_mode = Node.PROCESS_MODE_ALWAYS
 	gyro_initializer.mode = Globals.gyro_type
@@ -162,7 +142,7 @@ func _on_motion_calibrated(gravity: Vector3, bias: Vector3) -> void:
 	gyro_agent.process_physics_priority = -10
 	add_child(gyro_agent)
 	motion_ready = true
-	_motion_status.text = "Calibration complete."
+	_motion_message = ""
 	if is_instance_valid(playback) and not get_tree().paused:
 		if playback.state == LevelPlayback.State.STOPPED:
 			playback.start()
@@ -173,7 +153,7 @@ func _on_motion_calibrated(gravity: Vector3, bias: Vector3) -> void:
 
 func _on_motion_calibration_failed(reason: String) -> void:
 	_clear_motion_nodes()
-	_motion_status.text = reason
+	_motion_message = reason
 	get_tree().paused = true
 	_update_playback_controls()
 
@@ -237,7 +217,8 @@ func _physics_process(_delta: float) -> void:
 		if Globals.pause_on_sensor_failure:
 			playback.pause(true)
 			get_tree().paused = true
-		_motion_status.text = "Motion input unavailable. Pause and resume to recalibrate."
+		_motion_message = "Motion input unavailable. Resume to recalibrate."
+		_update_playback_controls()
 
 func initialize_chart_data() -> bool:
 	if bpm_map.configure(chart_data.metadata) != OK:
@@ -266,7 +247,6 @@ func _on_chart_clock_changed(seconds: float) -> void:
 	chart_seconds = seconds
 	chart_beat = bpm_map.seconds_to_beat(seconds)
 	bpm = bpm_map.bpm_at_seconds(seconds)
-	_clock_label.text = "%.2f s  |  Beat %.2f  |  %.1f BPM" % [seconds, chart_beat, bpm]
 	for note in chart_timeline.take_visible(seconds):
 		active_notes[note.id] = note
 		note_spawned.emit(note)
@@ -299,7 +279,7 @@ func _on_note_judged(id: int, result: String, _error: float, detail: String) -> 
 	# Confirmation can precede visual release; a held Slide still blocks shared touches.
 	chart_timeline.resolve_note(id, result)
 	score.record(id, result)
-	_score_label.text = "Score %d  |  %s  |  Combo %d" % [score.score(), score.grade(), score.combo]
+	_hud.update_score(score.score(), score.combo, score.combo_status())
 	_judgement_label.text = result.capitalize()
 	if Globals.show_timing_feedback and detail != "":
 		_judgement_label.text += "  " + detail
@@ -330,13 +310,12 @@ func _on_pause_pressed() -> void:
 
 
 func _update_playback_controls() -> void:
-	if not is_inside_tree() or not is_instance_valid(_pause_button) or not is_instance_valid(playback):
+	if not is_inside_tree() or not is_instance_valid(_hud) or not is_instance_valid(playback):
 		return
-	_pause_button.text = "Resume" if get_tree().paused else "Pause"
-	_pause_panel.visible = get_tree().paused
-	_pause_button.disabled = not _application_focused or is_instance_valid(gyro_initializer) or (not get_tree().paused and not playback.can_pause())
-	if playback.state == LevelPlayback.State.RUNNING and playback.is_rewinding():
-		_pause_button.text = "Replaying (%.1f s)" % maxf(0.0, playback.rewind_until_seconds - playback.chart_seconds)
+	var available := _application_focused and not is_instance_valid(gyro_initializer) and not _finished
+	_hud.update_state(get_tree().paused, _finished,
+		available and playback.can_pause(), available and get_tree().paused,
+		_judgement_label.text if _finished else _motion_message)
 
 
 func _exit_tree() -> void:

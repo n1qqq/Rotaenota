@@ -99,6 +99,10 @@ Slide 权重为 1，其他音符为 4。Perfect+ / Perfect / Good / Miss 对应 
 
 设置第二页提供 `Show EARLY/LATE/OFF`，默认关闭。开启后 Tap 的 Perfect / Good、Flick 的 Good 显示 EARLY 或 LATE；Catch 非 Perfect+ 及 Rotate Good 显示 OFF。Slide 不显示此提示。
 
+分数在屏幕顶部居中显示为七位数字，例如 `0004321`。Combo 数字以大字号位于屏幕正中央，下方用小字号显示整局截至当前的状态：尚无 Good/Miss 为 `P.Combo`，已有 Good 但没有 Miss 为 `F.Combo`，出现过 Miss 为 `Combo`。Miss 后重新连击只增加数字，不恢复 AP/FC 状态。分数及 Combo 使用 Godot 内置字体的 tabular figures，数字占宽相等。
+
+中央圆形区域兼作暂停触区，直径精确为屏幕宽度的 1/3，仅保留触控功能，不绘制圆形背景或边框；圆外的包围矩形角落不会触发暂停。鼠标与触屏均可使用，模拟事件不会造成重复触发。分数额外使用随屏幕宽度缩放的字间距，Combo 字间距不变。暂停后的 Resume 和 Back 在居中面板中显示；校准失败原因仅在暂停面板显示。游玩中不显示左上角校准、时钟文字或按钮，校准期间及恢复后的两秒回滚期间不能手动暂停。
+
 曲终且所有音符完成后停止播放，显示分数等级和成就。Clear Rate 的计算方法与通关阈值尚未约定，因此普通完成显示 Completed；计分模块接受明确传入的通关结果以区分 Clear / Fail。
 
 ## 验证
