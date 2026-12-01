@@ -136,7 +136,7 @@ DESKTOP 指设备平放的使用方式。三种模式现已分别计算角度；
 
 默认流速为 4，界面范围 1–8；默认音频延迟为 0 ms，范围 ±2000 ms。`render_timing = 4` 表示音符提前四拍进入调度，跨 BPM 变化时按拍数计算出现时间。流速与 `render_pool = 128` 尚未接入音符运动和对象池。
 
-设置底部使用 Previous / Next 切换两页：第一页为输入模式、速度和延迟；第二页在原速度区显示 Note size，在原延迟区显示 Pause on sensor failure 及英文说明。音符大小默认 1，范围 1–10，使用 ±1、±0.1、±0.01 按钮调整，保存为 `note_size`；实际音符渲染尚未实现，该设置暂不影响画面。翻页保留修改，点击 SET! 保存两页的设置。
+设置底部使用 Previous / Next 切换两页：第一页为输入模式、速度和延迟；第二页顶部左半区域显示 Pause on sensor failure 开关，不显示解释文本，原速度区显示 Note size，原延迟区显示 Note Distance。音符大小默认 1，音符距离默认 5，均为 1–10，使用 ±1、±0.1、±0.01 按钮调整，分别保存为 `note_size` 和 `note_distance`；实际音符渲染尚未实现，这两个设置暂不影响画面。翻页保留修改，点击 SET! 保存两页的设置。
 
 **Pause on sensor failure** (default: Off): Automatically pause on sampling failure, abnormal readings, or an unsupported device pose. When off, playback continues; pause and resume to recalibrate. This preference does not disable pausing when the app loses focus or enters the background.
 

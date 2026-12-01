@@ -3,6 +3,8 @@ extends Control
 var page := 0
 var size_ctrls: HBoxContainer
 var size_label: RichTextLabel
+var distance_ctrls: HBoxContainer
+var distance_label: RichTextLabel
 var sensor_options: VBoxContainer
 var previous_page: Button
 var next_page: Button
@@ -22,24 +24,28 @@ func _ready():
 	add_child(size_ctrls)
 	size_label = size_ctrls.get_node("Speed")
 	size_label.name = "Size"
-	for row in [speed_ctrls, offset_ctrls, size_ctrls]:
+	distance_ctrls = speed_ctrls.duplicate()
+	distance_ctrls.name = "DistanceControls"
+	add_child(distance_ctrls)
+	distance_label = distance_ctrls.get_node("Speed")
+	distance_label.name = "Distance"
+	distance_ctrls.offset_top = offset_ctrls.offset_top
+	for row in [speed_ctrls, offset_ctrls, size_ctrls, distance_ctrls]:
 		var half_width: float = (viewport.x * .25 + 340 + 11 * row.get_theme_constant("separation")) / 2.0
 		row.offset_left = -half_width
 		row.offset_right = half_width
 		row.offset_bottom = row.offset_top + 50
 	sensor_options = VBoxContainer.new()
-	sensor_options.position = Vector2(viewport.x * .03, viewport.y * .45)
-	sensor_options.size.x = viewport.x * .6
 	add_child(sensor_options)
+	sensor_options.anchor_right = .5
+	sensor_options.offset_left = viewport.x * .03
+	sensor_options.offset_top = gyro_button.offset_top
+	sensor_options.offset_bottom = sensor_options.offset_top + 50
 	var sensor_pause := CheckButton.new()
 	sensor_pause.text = "Pause on sensor failure"
 	sensor_pause.button_pressed = Globals.pause_on_sensor_failure
 	sensor_pause.toggled.connect(func(enabled: bool): Globals.pause_on_sensor_failure = enabled)
 	sensor_options.add_child(sensor_pause)
-	var sensor_help := Label.new()
-	sensor_help.text = "Auto-pause on sampling failure, abnormal readings, or an unsupported device pose."
-	sensor_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sensor_options.add_child(sensor_help)
 	_setup_pagination()
 	back_button.pressed.connect(_on_back_button_pressed)
 	gyro_button.item_selected.connect(_on_gyro_selected)
@@ -52,6 +58,9 @@ func _ready():
 	for item in size_ctrls.get_children():
 		if item is Button:
 			item.pressed.connect(_on_size_buttons_pressed.bind(item.name))
+	for item in distance_ctrls.get_children():
+		if item is Button:
+			item.pressed.connect(_on_distance_buttons_pressed.bind(item.name))
 	read_settings()
 	show_page(0)
 	show_panel()
@@ -81,6 +90,7 @@ func show_page(index: int) -> void:
 	speed_ctrls.visible = page == 0
 	offset_ctrls.visible = page == 0
 	size_ctrls.visible = page == 1
+	distance_ctrls.visible = page == 1
 	sensor_options.visible = page == 1
 	previous_page.disabled = page == 0
 	next_page.disabled = page == 1
@@ -104,6 +114,7 @@ func read_settings():
 	offset_label.text = set_font_size("Audio delay: " + str(Globals.offset) + " ms", 24)
 	gyro_button.selected = Globals.gyro_type
 	size_label.text = set_font_size("Note size: %.2f" % Globals.note_size, 24)
+	distance_label.text = set_font_size("Note Distance: %.2f" % Globals.note_distance, 24)
 
 ## Store settings to preferences.json file
 func save_settings() -> Error:
@@ -141,6 +152,10 @@ func _decimal_step(name: String) -> float:
 		"tt":	val = .1
 		"ttt":	val = 1.
 	return val
+
+func _on_distance_buttons_pressed(name: String):
+	Globals.note_distance = clampf(snappedf(Globals.note_distance + _decimal_step(name), .01), 1, 10)
+	read_settings()
 
 func _on_offset_buttons_pressed(name: String):
 	var val: int
