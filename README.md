@@ -83,18 +83,18 @@ Levels/
 m | bpm : 105 | 0          // 从第 0 拍开始，BPM 为 105
 n | s | b : 180 | 2        // 第 2 拍，180°，大 Slide
 n | catch : 210 | 17.875   // 第 17.875 拍，210°，Catch
-n | r | ccw : 2.5         // 第 2.5 拍，逆时针 Rotate
+n | r | ccw : 2.5          # 第 2.5 拍，逆时针 Rotate
 ```
 
 | 命令 | 参数与含义 |
 | --- | --- |
-| `m / meta` + `b / bpm` | `BPM值 | 起始拍` |
+| `m / meta` + `b / bpm` | BPM值 \| 起始拍 |
 | `m / meta` + `l / line` | 线条元数据，行为未实现 |
-| `n / note` + `t / tap` | `角度（度） | 拍数` |
-| `n / note` + `s / slide / d / drag` | `角度 | 拍数`；小音符子类型 `s/small/l/little`，大音符 `b/big/L/Large` |
-| `n / note` + `f / flick` | `角度 | 拍数` |
-| `n / note` + `c / catch` | `角度 | 拍数` |
-| `n / note` + `r / rotate` | `拍数`；顺时针子类型 `c/cw/clockwise/r/red`，逆时针 `cc/ccw/counterclockwise/b/blue` |
+| `n / note` + `t / tap` | 角度（度） \| 拍数 |
+| `n / note` + `s / slide / d / drag` | 角度 \| 拍数；小音符子类型 `s/small/l/little`，大音符 `b/big/L/Large` |
+| `n / note` + `f / flick` | 角度 \| 拍数 |
+| `n / note` + `c / catch` | 角度 \| 拍数 |
+| `n / note` + `r / rotate` | 拍数；顺时针子类型 `c/cw/clockwise/r/red`，逆时针 `cc/ccw/counterclockwise/b/blue` |
 
 参数含义来自示例谱面约定，目前解析器仅拆分字段并将可解析的数值转为 int / float，不验证音符参数数量，也不将别名统一为同一种 type。Rotate 附加 `direction`，Slide 附加 `style`。`line` 元数据实际进入 `metadata`，返回的 `lines` 数组仍为空。
 
@@ -138,7 +138,7 @@ DESKTOP 指设备平放的使用方式。三种模式现已分别计算角度；
 
 设置底部使用 Previous / Next 切换两页：第一页为输入模式、速度和延迟；第二页顶部左半区域显示 Pause on sensor failure 开关，不显示解释文本，原速度区显示 Note size，原延迟区显示 Note Distance。音符大小默认 1，音符距离默认 5，均为 1–10，使用 ±1、±0.1、±0.01 按钮调整，分别保存为 `note_size` 和 `note_distance`；实际音符渲染尚未实现，这两个设置暂不影响画面。翻页保留修改，点击 SET! 保存两页的设置。
 
-**Pause on sensor failure** (default: Off): Automatically pause on sampling failure, abnormal readings, or an unsupported device pose. When off, playback continues; pause and resume to recalibrate. This preference does not disable pausing when the app loses focus or enters the background.
+**传感器失效时暂停（默认关闭）**：开启后，采样失败、读数异常或设备姿态不受支持时会自动暂停。关闭时播放继续，可通过暂停后恢复来重新校准。此设置不影响应用失焦或进入后台时的自动暂停。
 
 设置使用 `user://preferences.json`，首次保存会自动创建文件。配置缺失时使用默认值；JSON 损坏或顶层不是对象时保留当前设置并输出警告。字段逐项验证，缺失、类型错误或超出范围的值不会覆盖当前值（启动时为默认值），其他有效字段仍会加载。读写失败会输出警告；保存逻辑集中在 `Globals.save_config()`。
 
