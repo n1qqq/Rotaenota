@@ -35,6 +35,7 @@
 | `src/motion_math.gd` | 传感器读取、姿态范围、角度与 Catch 双侧角差 |
 | `tests/motion_test.gd` | 无手机的合成输入、帧率和关卡生命周期验证 |
 | `tests/preferences_test.gd` | 设置文件首次保存、读取容错回归测试 |
+| `tests/settings_test.gd` | 设置翻页、大小调整按钮、范围和页面状态验证 |
 | `tests/playback_test.gd` | BPM、offset、音频暂停回滚、音符去重和退出生命周期测试 |
 | `demo/demo_0/` | 有音频和谱面的最小示例，目前只有一个音符 |
 | `demo/demo_1/` | 不完整的配置示例；缺少歌曲和谱面，`config.json2` 不会被读取 |
@@ -135,6 +136,8 @@ DESKTOP 指设备平放的使用方式。三种模式现已分别计算角度；
 
 默认流速为 4，界面范围 1–8；默认音频延迟为 0 ms，范围 ±2000 ms。`render_timing = 4` 表示音符提前四拍进入调度，跨 BPM 变化时按拍数计算出现时间。流速与 `render_pool = 128` 尚未接入音符运动和对象池。
 
+设置底部使用 Previous / Next 切换两页：第一页为输入模式、速度和延迟；第二页在原速度区显示 Note size，在原延迟区显示 Pause on sensor failure 及英文说明。音符大小默认 1，范围 1–10，使用 ±1、±0.1、±0.01 按钮调整，保存为 `note_size`；实际音符渲染尚未实现，该设置暂不影响画面。翻页保留修改，点击 SET! 保存两页的设置。
+
 **Pause on sensor failure** (default: Off): Automatically pause on sampling failure, abnormal readings, or an unsupported device pose. When off, playback continues; pause and resume to recalibrate. This preference does not disable pausing when the app loses focus or enters the background.
 
 设置使用 `user://preferences.json`，首次保存会自动创建文件。配置缺失时使用默认值；JSON 损坏或顶层不是对象时保留当前设置并输出警告。字段逐项验证，缺失、类型错误或超出范围的值不会覆盖当前值（启动时为默认值），其他有效字段仍会加载。读写失败会输出警告；保存逻辑集中在 `Globals.save_config()`。
@@ -146,6 +149,7 @@ DESKTOP 指设备平放的使用方式。三种模式现已分别计算角度；
 ```text
 godot --headless --path . --script tests/motion_test.gd
 godot --headless --path . --script tests/preferences_test.gd
+godot --headless --path . --script tests/settings_test.gd
 godot --headless --path . --script tests/playback_test.gd
 ```
 

@@ -1,5 +1,13 @@
 extends Control
 
+var page := 0
+var size_ctrls: HBoxContainer
+var size_label: RichTextLabel
+var sensor_options: VBoxContainer
+var previous_page: Button
+var next_page: Button
+var page_label: Label
+
 func _ready():
 	gyro_button.offset_right = viewport.x * .125
 	gyro_button.offset_left = -gyro_button.offset_right
@@ -8,8 +16,19 @@ func _ready():
 	gyro_button.offset_top = viewport.y * .1
 	speed_ctrls.offset_top = viewport.y * .3
 	offset_ctrls.offset_top = viewport.y * .45
-	var sensor_options := VBoxContainer.new()
-	sensor_options.position = Vector2(viewport.x * .03, viewport.y * .53)
+	# Copy the six adjustment buttons before connecting the speed handlers.
+	size_ctrls = speed_ctrls.duplicate()
+	size_ctrls.name = "SizeControls"
+	add_child(size_ctrls)
+	size_label = size_ctrls.get_node("Speed")
+	size_label.name = "Size"
+	for row in [speed_ctrls, offset_ctrls, size_ctrls]:
+		var half_width: float = (viewport.x * .25 + 340 + 11 * row.get_theme_constant("separation")) / 2.0
+		row.offset_left = -half_width
+		row.offset_right = half_width
+		row.offset_bottom = row.offset_top + 50
+	sensor_options = VBoxContainer.new()
+	sensor_options.position = Vector2(viewport.x * .03, viewport.y * .45)
 	sensor_options.size.x = viewport.x * .6
 	add_child(sensor_options)
 	var sensor_pause := CheckButton.new()
@@ -21,6 +40,7 @@ func _ready():
 	sensor_help.text = "Automatically pause on sampling failure, abnormal readings, or an unsupported device pose.\nOff by default. When off, playback continues; pause and resume to recalibrate."
 	sensor_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sensor_options.add_child(sensor_help)
+	_setup_pagination()
 	back_button.pressed.connect(_on_back_button_pressed)
 	gyro_button.item_selected.connect(_on_gyro_selected)
 	for item in speed_ctrls.get_children():
@@ -29,8 +49,42 @@ func _ready():
 	for item in offset_ctrls.get_children():
 		if item is Button:
 			item.pressed.connect(_on_offset_buttons_pressed.bind(item.name))
+	for item in size_ctrls.get_children():
+		if item is Button:
+			item.pressed.connect(_on_size_buttons_pressed.bind(item.name))
 	read_settings()
+	show_page(0)
 	show_panel()
+
+func _setup_pagination() -> void:
+	var navigation := HBoxContainer.new()
+	add_child(navigation)
+	navigation.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	navigation.offset_top = -48
+	navigation.offset_bottom = -8
+	navigation.alignment = BoxContainer.ALIGNMENT_CENTER
+	navigation.add_theme_constant_override("separation", 20)
+	previous_page = Button.new()
+	previous_page.text = "Previous"
+	previous_page.pressed.connect(func(): show_page(page - 1))
+	navigation.add_child(previous_page)
+	page_label = Label.new()
+	navigation.add_child(page_label)
+	next_page = Button.new()
+	next_page.text = "Next"
+	next_page.pressed.connect(func(): show_page(page + 1))
+	navigation.add_child(next_page)
+
+func show_page(index: int) -> void:
+	page = clampi(index, 0, 1)
+	gyro_button.visible = page == 0
+	speed_ctrls.visible = page == 0
+	offset_ctrls.visible = page == 0
+	size_ctrls.visible = page == 1
+	sensor_options.visible = page == 1
+	previous_page.disabled = page == 0
+	next_page.disabled = page == 1
+	page_label.text = "%d / 2" % (page + 1)
 
 @onready var viewport := get_viewport_rect().size
 @onready var back_button = $BackButton
@@ -49,6 +103,7 @@ func read_settings():
 	speed_label.text = set_font_size(str(Globals.note_speed) + " x", 24)
 	offset_label.text = set_font_size("Audio delay: " + str(Globals.offset) + " ms", 24)
 	gyro_button.selected = Globals.gyro_type
+	size_label.text = set_font_size("Note size: %.2f" % Globals.note_size, 24)
 
 ## Store settings to preferences.json file
 func save_settings() -> Error:
@@ -69,16 +124,23 @@ func _on_gyro_selected(type_id: int):
 	read_settings()
 	
 func _on_speed_buttons_pressed(name: String):
+	Globals.note_speed = clampf(snappedf(Globals.note_speed + _decimal_step(name), .01), 1, 8)
+	read_settings()
+
+func _on_size_buttons_pressed(name: String):
+	Globals.note_size = clampf(snappedf(Globals.note_size + _decimal_step(name), .01), 1, 10)
+	read_settings()
+
+func _decimal_step(name: String) -> float:
 	var val: float
 	match name:
 		"sss":	val = -1.
 		"ss":	val = -.1
 		"s":	val = -.01
-		"f":	val = .01
-		"ff":	val = .1
-		"fff":	val = 1.
-	Globals.note_speed = clampf(Globals.note_speed + val, 1, 8)
-	read_settings()
+		"t":	val = .01
+		"tt":	val = .1
+		"ttt":	val = 1.
+	return val
 
 func _on_offset_buttons_pressed(name: String):
 	var val: int
@@ -86,9 +148,9 @@ func _on_offset_buttons_pressed(name: String):
 		"sss":	val = -100
 		"ss":	val = -10
 		"s":	val = -1
-		"f":	val = 1
-		"ff":	val = 10
-		"fff":	val = 100
+		"t":	val = 1
+		"tt":	val = 10
+		"ttt":	val = 100
 	Globals.offset = clampf(Globals.offset + val, -2000, 2000)
 	read_settings()
 

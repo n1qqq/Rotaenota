@@ -3,6 +3,7 @@ extends Node
 enum GYRO { HANDHOLD, DESKTOP, ACCEL }
 
 var pause_on_sensor_failure := false
+var note_size := 1.0
 
 const settings_path = "user://preferences.json"
 @onready var current_level_info: Dictionary
@@ -37,6 +38,8 @@ func load_config(path: String = settings_path) -> void:
 		gyro_type = int(data.gyro_type)
 	if _valid_number(data.get("note_speed"), 1.0, 8.0):
 		note_speed = float(data.note_speed)
+	if _valid_number(data.get("note_size"), 1.0, 10.0):
+		note_size = float(data.note_size)
 	if _valid_number(data.get("offset"), -2000, 2000, true):
 		offset = int(data.offset)
 	if _valid_number(data.get("render_timing"), 0.0, INF) and data.render_timing > 0:
@@ -63,6 +66,7 @@ func save_config(path: String = settings_path) -> Error:
 		"pause_on_sensor_failure": pause_on_sensor_failure,
 		"gyro_type": gyro_type,
 		"note_speed": note_speed,
+		"note_size": note_size,
 		"offset": offset,
 		"render_timing": render_timing,
 		"render_pool": render_pool,
