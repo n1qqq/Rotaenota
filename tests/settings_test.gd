@@ -17,6 +17,8 @@ func run() -> void:
 	var old_size: float = globals.note_size
 	var old_distance: float = globals.note_distance
 	var old_feedback: bool = globals.show_timing_feedback
+	var old_rotate: bool = globals.rotate_acceleration
+	globals.rotate_acceleration = false
 	var old_speed: float = globals.note_speed
 	var old_offset: int = globals.offset
 	var panel = load("res://scn/settings.tscn").instantiate()
@@ -26,6 +28,7 @@ func run() -> void:
 	await process_frame
 	check(panel.speed_ctrls.visible and panel.offset_ctrls.visible and not panel.size_ctrls.visible
 		and not panel.sensor_options.visible and not panel.distance_ctrls.visible, "First page contains original settings")
+	check(not panel.rotate_acceleration_toggle.visible, "Rotate alternative is hidden on page one")
 	check(panel.previous_page.disabled and not panel.next_page.disabled, "First page navigation bounds")
 	panel.next_page.pressed.emit()
 	check(panel.size_ctrls.visible and panel.sensor_options.visible and panel.distance_ctrls.visible and not panel.speed_ctrls.visible
@@ -36,6 +39,10 @@ func run() -> void:
 		and panel.sensor_options.position.x + panel.sensor_options.size.x <= panel.size.x * .5 + 1,
 		"Sensor toggle occupies the left half of the header: %s / %s, panel %s" % [panel.sensor_options.get_rect(), panel.gyro_button.get_rect(), panel.size])
 	check(panel.sensor_options.get_child_count() == 1, "Sensor explanation removed")
+	check(panel.rotate_acceleration_toggle.visible and not panel.rotate_acceleration_toggle.button_pressed,
+		"Rotate acceleration option is on page two and defaults off")
+	panel.rotate_acceleration_toggle.button_pressed = true
+	check(globals.rotate_acceleration, "Rotate alternative toggle updates preference")
 	check(panel.feedback_toggle.visible, "Timing feedback option is on page two")
 	panel.feedback_toggle.button_pressed = not old_feedback
 	check(globals.show_timing_feedback != old_feedback, "Timing feedback toggle updates preference")
@@ -76,5 +83,6 @@ func run() -> void:
 	globals.note_size = old_size
 	globals.note_distance = old_distance
 	globals.show_timing_feedback = old_feedback
+	globals.rotate_acceleration = old_rotate
 	print("Settings tests: %d failures" % failures)
 	quit(0 if failures == 0 else 1)

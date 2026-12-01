@@ -65,10 +65,12 @@ func _ready():
 	for path in ["Aspect0", "Aspect0/ControlPanel", "Aspect1", "Aspect1/ControlPanel", "Aspect2", "Aspect2/Background"]:
 		get_node(path).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	judge.configure(chart_timeline.notes)
+	judge.use_rotate_acceleration = Globals.rotate_acceleration
 	score.configure(chart_timeline.notes)
 	judge.judged.connect(_on_note_judged)
 	judge.released.connect(_on_note_released)
 	note_view = GameplayView.new()
+	note_view.pool_limit = Globals.render_pool
 	add_child(note_view)
 	_end_time = music.get_length() + Globals.offset / 1000.0
 	for note in chart_timeline.notes:
@@ -241,7 +243,7 @@ func initialize_chart_data() -> bool:
 	if bpm_map.configure(chart_data.metadata) != OK:
 		push_error(bpm_map.error_message)
 		return false
-	if chart_timeline.configure(chart_data.notes, bpm_map, NoteProjection.lead_beats(Globals.note_distance, Globals.note_speed)) != OK:
+	if chart_timeline.configure(chart_data.notes, bpm_map, NoteProjection.lead_beats(Globals.note_distance, Globals.note_speed), Globals.render_timing) != OK:
 		push_error(chart_timeline.error_message)
 		return false
 	metas.clear()
@@ -270,6 +272,7 @@ func _on_chart_clock_changed(seconds: float) -> void:
 		note_spawned.emit(note)
 	_update_judgement(seconds)
 	note_view.update_notes(active_notes.values(), seconds, _device_angle, Globals.note_size, get_viewport_rect().size)
+	note_view.prepare_notes(chart_timeline.take_prepared(seconds, note_view.preparation_slots()))
 	if not _finished and seconds >= _end_time and score.results.size() == score.weights.size():
 		_finished = true
 		playback.stop()
@@ -282,13 +285,15 @@ func _update_judgement(seconds: float) -> void:
 	var valid: bool = motion_ready and is_instance_valid(gyro_agent) and gyro_agent.angle_valid
 	var accel := 0.0
 	var accel_valid := false
+	var velocity := 0.0
 	if valid:
 		_device_angle = gyro_agent.output_angle_rad
 		accel = gyro_agent.angular_acceleration_rad_s2
 		accel_valid = gyro_agent.acceleration_valid
+		velocity = gyro_agent.angular_velocity_rad_s
 	var screen := get_viewport_rect().size
 	judge.set_geometry(screen * .5, screen.x, screen.x * NoteProjection.RING_RADIUS_RATIO)
-	judge.advance(seconds, _device_angle, valid, accel, accel_valid)
+	judge.advance(seconds, _device_angle, valid, accel, accel_valid, velocity, valid)
 
 func _on_note_judged(id: int, result: String, _error: float, detail: String) -> void:
 	# Confirmation can precede visual release; a held Slide still blocks shared touches.
@@ -306,6 +311,7 @@ func _on_note_released(id: int) -> void:
 func _on_playback_rewound(previous: float, _current: float) -> void:
 	# Rebuild eligible visuals while retaining all completed judgements.
 	active_notes.clear()
+	note_view.clear_notes()
 	for note_node in notes_container.get_children():
 		note_node.queue_free()
 	chart_timeline.rewind_to(previous)

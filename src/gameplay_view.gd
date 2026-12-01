@@ -1,5 +1,8 @@
 extends Node2D
 
+const NoteVisual = preload("res://src/note_visual.gd")
+const PREPARE_PER_FRAME := 8
+
 const Rules = preload("res://src/judgement_rules.gd")
 const NoteProjection = preload("res://src/note_projection.gd")
 const TEXTURES := {
@@ -12,6 +15,12 @@ const TEXTURES := {
 	"counterclockwise": preload("res://res/notes/Rotate_Blue.png"),
 }
 var textures: Dictionary = {}
+var pool_limit := 128
+var instances: Dictionary = {}
+var idle: Array[Node2D] = []
+var _draw_ids: Array = []
+var _prepare_frame := -1
+var _prepared_this_frame := 0
 var visible_notes: Array[Dictionary] = []
 var chart_time := 0.0
 var device_angle := 0.0
@@ -28,9 +37,71 @@ func _ready() -> void:
 			atlas.region = TEXTURES[key].get_image().get_used_rect()
 			textures[key] = atlas
 
+# Hidden preparation is bounded both by retained capacity and by a per-frame
+# budget. Already visible notes always take priority over speculative instances.
+func preparation_slots() -> int:
+	if _prepare_frame != Engine.get_process_frames():
+		_prepare_frame = Engine.get_process_frames()
+		_prepared_this_frame = 0
+	return mini(PREPARE_PER_FRAME - _prepared_this_frame, maxi(0, pool_limit - instances.size()))
+
+func prepare_notes(notes: Array) -> void:
+	for note in notes:
+		if preparation_slots() <= 0: break
+		if not instances.has(note.id) and Rules.kind(note.type) != "line":
+			_acquire(note)
+			_prepared_this_frame += 1
+
+func _acquire(note: Dictionary) -> Node2D:
+	var visual: Node2D
+	if idle.is_empty():
+		visual = NoteVisual.new()
+		add_child(visual)
+	else:
+		visual = idle.pop_back()
+	visual.bind_note(note, textures)
+	instances[note.id] = visual
+	return visual
+
+func _recycle(id: int) -> void:
+	var visual: Node2D = instances[id]
+	instances.erase(id)
+	visual.recycle()
+	if instances.size() + idle.size() < pool_limit:
+		idle.append(visual)
+	else:
+		remove_child(visual)
+		visual.queue_free()
+
+func clear_notes() -> void:
+	for id in instances.keys():
+		_recycle(id)
+	visible_notes.clear()
+	_draw_ids.clear()
+
 func update_notes(notes: Array, time: float, angle: float, size_setting: float, screen_size: Vector2) -> void:
-	visible_notes.assign(notes)
+	visible_notes.clear()
+	var active: Dictionary = {}
+	for note in notes:
+		if Rules.kind(note.type) == "line": continue
+		visible_notes.append(note)
+		active[note.id] = true
+	# Prepared future notes remain hidden. A due note no longer in the active
+	# ledger has been released and its instance can be reused immediately.
+	for id in instances.keys():
+		var visual: Node2D = instances[id]
+		if visual.note.spawn_seconds <= time and not active.has(id):
+			_recycle(id)
 	visible_notes.sort_custom(Rules.draw_before)
+	var draw_ids: Array = []
+	for note in visible_notes:
+		var visual: Node2D = instances[note.id] if instances.has(note.id) else _acquire(note)
+		visual.display(time, angle, size_setting, screen_size)
+		draw_ids.append(note.id)
+	if draw_ids != _draw_ids:
+		for i in range(draw_ids.size()):
+			move_child(instances[draw_ids[i]], i)
+		_draw_ids = draw_ids
 	chart_time = time
 	device_angle = angle
 	note_size = size_setting
@@ -43,39 +114,3 @@ func _draw() -> void:
 	draw_arc(origin, radius, 0, TAU, 160, Color(1, 1, 1, .35), 2.0, true)
 	for side in [-1, 1]:
 		draw_circle(origin + Vector2(radius * side, 0), 6, Color(1, .4, .7, .8))
-	for note in visible_notes:
-		var type := Rules.kind(note.type)
-		if type == "line": continue
-		var data: Dictionary = note.duplicate()
-		data.kind = type
-		var pose := NoteProjection.project(data, chart_time, device_angle, viewport_size.x)
-		if type == "rotate":
-			_draw_rotate(note, pose, origin)
-			continue
-		var key := "slide_large" if type == "slide" and note.get("style", "small") == "large" else type
-		var texture: Texture2D = textures[key]
-		var diameter: float = viewport_size.x * .045 * note_size * pose.scale
-		if type == "catch": diameter *= .65
-		if key == "slide_large": diameter *= 1.4
-		var dimensions := texture.get_size() * diameter / texture.get_width()
-		draw_set_transform(origin + pose.offset, pose.rotation, Vector2(pose.radial_stretch, 1))
-		draw_texture_rect(texture, Rect2(-dimensions / 2, dimensions), false)
-		draw_set_transform(Vector2.ZERO)
-
-# Map a texture annulus to a ring so its thickness stretches radially on BOTH
-# sides of the center, without stretching the entire ring along one screen axis.
-func _draw_rotate(note: Dictionary, pose: Dictionary, origin: Vector2) -> void:
-	var texture: Texture2D = textures[note.get("direction", "clockwise")]
-	var half_thickness: float = pose.radius * .16 * note_size * pose.radial_stretch
-	var inner: float = maxf(0, pose.radius - half_thickness)
-	var outer: float = pose.radius + half_thickness
-	for i in range(96):
-		var a := TAU * i / 96.0
-		var b := TAU * (i + 1) / 96.0
-		var vertices := PackedVector2Array()
-		var uvs := PackedVector2Array()
-		for corner in [[a, inner, .34], [a, outer, .49], [b, outer, .49], [b, inner, .34]]:
-			var theta: float = corner[0] + device_angle
-			vertices.append(origin + Vector2(cos(theta), sin(theta)) * corner[1])
-			uvs.append(Vector2(.5, .5) + Vector2(cos(corner[0]), sin(corner[0])) * corner[2])
-		draw_polygon(vertices, PackedColorArray([Color.WHITE]), uvs, texture)

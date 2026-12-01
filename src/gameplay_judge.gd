@@ -17,6 +17,9 @@ var screen_width := 1280.0
 var ring_radius := 600.0
 var acceleration := 0.0
 var acceleration_valid := false
+var angular_velocity := 0.0
+var velocity_valid := false
+var use_rotate_acceleration := false
 var spatial_plus_window := Rules.PLUS_WINDOW
 
 func configure(source: Array) -> void:
@@ -38,6 +41,7 @@ func set_geometry(origin: Vector2, width: float, radius: float) -> void:
 func clear_input() -> void:
 	history.clear()
 	acceleration_valid = false
+	velocity_valid = false
 
 func rewind(pause_time: float, rewind_time: float) -> void:
 	_minimum_time = maxf(_minimum_time, pause_time - .200)
@@ -54,13 +58,15 @@ func _enqueue(now: float) -> void:
 		pending[note.id] = {"note": note, "kind": Rules.kind(note.type), "best": "", "error": 0.0, "confirmed": false}
 
 # Call on timestamped sensor frames and touch events, using the same chart clock.
-func advance(now: float, angle: float, angle_valid: bool, angular_acceleration: float = 0.0, accel_valid: bool = false) -> void:
+func advance(now: float, angle: float, angle_valid: bool, angular_acceleration: float = 0.0, accel_valid: bool = false, velocity: float = 0.0, speed_valid: bool = false) -> void:
 	if now < time - Rules.EPS: return
 	time = now
 	history.sample_motion(now, angle, angle_valid)
 	history.sample_contacts(now)
 	acceleration = angular_acceleration
 	acceleration_valid = accel_valid
+	angular_velocity = velocity
+	velocity_valid = speed_valid
 	_enqueue(now)
 	_evaluate()
 
@@ -148,13 +154,18 @@ func _evaluate() -> void:
 						elif history.catch_error(angle, at - Rules.WINDOW, minf(time, at + Rules.WINDOW)) <= Rules.CATCH_GOOD_ANGLE + Rules.EPS:
 							_offer(state, Rules.GOOD, error)
 				"rotate":
-					if acceleration_valid:
-						var direction := -1.0 if state.note.get("direction", "clockwise") == "clockwise" else 1.0
-						var directed := acceleration * direction
-						if directed >= Rules.ROTATE_PLUS_ACCEL and absf(error) <= spatial_plus_window + Rules.EPS:
-							_offer(state, Rules.PERFECT_PLUS, error)
-						elif directed >= Rules.ROTATE_GOOD_ACCEL:
-							_offer(state, Rules.GOOD, error)
+					var direction := -1.0 if state.note.get("direction", "clockwise") == "clockwise" else 1.0
+					# Normalize independently: neither channel can cancel the other or
+					# combine two sub-threshold motions into a higher judgement.
+					var strength := 0.0
+					if velocity_valid:
+						strength = maxf(strength, angular_velocity * direction / Rules.ROTATE_PLUS_SPEED)
+					if use_rotate_acceleration and acceleration_valid:
+						strength = maxf(strength, acceleration * direction / Rules.ROTATE_PLUS_ACCEL)
+					if strength >= 1.0 - Rules.EPS and absf(error) <= spatial_plus_window + Rules.EPS:
+						_offer(state, Rules.PERFECT_PLUS, error)
+					elif strength >= .5 - Rules.EPS:
+						_offer(state, Rules.GOOD, error)
 		if state.confirmed and error >= -Rules.EPS:
 			_release(state)
 		elif error > Rules.WINDOW + Rules.EPS:

@@ -7,6 +7,7 @@ var distance_ctrls: HBoxContainer
 var distance_label: RichTextLabel
 var sensor_options: VBoxContainer
 var feedback_toggle: CheckButton
+var rotate_acceleration_toggle: CheckButton
 var previous_page: Button
 var next_page: Button
 var page_label: Label
@@ -56,6 +57,14 @@ func _ready():
 	feedback_toggle.text = "Show EARLY/LATE/OFF"
 	feedback_toggle.button_pressed = Globals.show_timing_feedback
 	feedback_toggle.toggled.connect(func(enabled: bool): Globals.show_timing_feedback = enabled)
+	rotate_acceleration_toggle = CheckButton.new()
+	add_child(rotate_acceleration_toggle)
+	rotate_acceleration_toggle.offset_left = viewport.x * .03
+	rotate_acceleration_toggle.offset_top = viewport.y * .2
+	rotate_acceleration_toggle.text = "Also judge Rotate by angular acceleration"
+	rotate_acceleration_toggle.tooltip_text = "Keep angular velocity enabled and use the better judgment from either method."
+	rotate_acceleration_toggle.button_pressed = Globals.rotate_acceleration
+	rotate_acceleration_toggle.toggled.connect(func(enabled: bool): Globals.rotate_acceleration = enabled)
 	_setup_pagination()
 	back_button.pressed.connect(_on_back_button_pressed)
 	gyro_button.item_selected.connect(_on_gyro_selected)
@@ -103,6 +112,7 @@ func show_page(index: int) -> void:
 	distance_ctrls.visible = page == 1
 	sensor_options.visible = page == 1
 	feedback_toggle.visible = page == 1
+	rotate_acceleration_toggle.visible = page == 1
 	previous_page.disabled = page == 0
 	next_page.disabled = page == 1
 	page_label.text = "%d / 2" % (page + 1)

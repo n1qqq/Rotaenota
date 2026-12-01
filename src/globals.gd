@@ -6,6 +6,7 @@ var pause_on_sensor_failure := false
 var note_size := 1.0
 var note_distance := 5.0
 var show_timing_feedback := false
+var rotate_acceleration := false
 
 const settings_path = "user://preferences.json"
 @onready var current_level_info: Dictionary
@@ -13,8 +14,8 @@ const settings_path = "user://preferences.json"
 @onready var gyro_type := GYRO.HANDHOLD		## HANDHOLD, DESKTOP, or ACCEL
 @onready var note_speed := 4.				## 1.0 ~ 8.0
 @onready var offset := 0					## Audio delay in ms: positive delays music relative to the chart.
-@onready var render_timing := 4.			## Unit: beat (hence bpm irrelevant). default: 1 full bar under 4/4 time signature
-@onready var render_pool := 128				## Unit: number count
+@onready var render_timing := 4.			## Beats to prepare hidden visuals before their appearance.
+@onready var render_pool := 128				## Retained pool capacity; visible density may temporarily exceed it.
 
 
 func _ready() -> void:
@@ -36,6 +37,8 @@ func load_config(path: String = settings_path) -> void:
 		pause_on_sensor_failure = data.pause_on_sensor_failure
 	if data.get("show_timing_feedback") is bool:
 		show_timing_feedback = data.show_timing_feedback
+	if data.get("rotate_acceleration") is bool:
+		rotate_acceleration = data.rotate_acceleration
 	# JSON numbers may be floats. Reject invalid fields individually so older
 	# configurations can omit keys without losing their valid settings.
 	if _valid_number(data.get("gyro_type"), GYRO.HANDHOLD, GYRO.ACCEL, true):
@@ -75,6 +78,7 @@ func save_config(path: String = settings_path) -> Error:
 		"note_size": note_size,
 		"note_distance": note_distance,
 		"show_timing_feedback": show_timing_feedback,
+		"rotate_acceleration": rotate_acceleration,
 		"offset": offset,
 		"render_timing": render_timing,
 		"render_pool": render_pool,

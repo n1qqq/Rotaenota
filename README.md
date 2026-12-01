@@ -33,6 +33,7 @@
 | `src/gameplay_judge.gd` / `src/judgement_rules.gd` | 待判队列、时间与空间窗口、最佳候选、释放与触区阻挡 |
 | `src/input_history.gd` | 滚动触控轨迹、旋转总路程和 Catch 角度穿越 |
 | `src/note_projection.gd` / `src/gameplay_view.gd` | 伪 3D 投影、径向拉伸、设备相对角度和绘制层级 |
+| `src/note_visual.gd` | 可隐藏、复用的单音符绘制实例，由 gameplay_view 管理对象池 |
 | `src/play_score.gd` | Slide 权重、整数计分、连击、成绩等级与成就 |
 | `src/gyroscope_initializer.gd` | 连续静止采样、重力方向与三轴陀螺仪零偏估计、成功/失败信号 |
 | `src/gyroscope_agent.gd` | 三种输入模式的角度、角速度、角加速度与有效状态 |
@@ -42,6 +43,7 @@
 | `tests/settings_test.gd` | 设置翻页、大小调整按钮、范围和页面状态验证 |
 | `tests/playback_test.gd` | BPM、offset、音频暂停回滚、音符去重和退出生命周期测试 |
 | `tests/gameplay_test.gd` | 判定边界、公共触区、轨迹、计分、显示几何及关卡集成验证 |
+| `tests/render_pool_test.gd` | 万音符预备预算、隐藏显示、实例复用、密集和弦与回滚验证 |
 | `demo/demo_0/` | 有音频和谱面的最小示例，目前只有一个音符 |
 | `demo/demo_1/` | 不完整的配置示例；缺少歌曲和谱面，`config.json2` 不会被读取 |
 | `res/` | 面板、背景、默认封面与七张音符贴图 |
@@ -49,7 +51,7 @@
 | `*.uid` / `*.import` | 脚本 UID 和资源导入设置 |
 | `.godot/` | Godot 自动生成缓存，已由 `.gitignore` 排除 |
 
-主流程是 `main_menu → level_select → level`，设置面板挂在选曲界面下，打开时暂停场景树。两层面板和背景由 TextureRect 显示，音符由统一 Node2D 按透视比例绘制，判定圈以屏幕宽度决定尺寸。使用二维绘制实现伪 3D；`Notes` 容器保留作扩展用途。
+主流程是 `main_menu → level_select → level`，设置面板挂在选曲界面下，打开时暂停场景树。两层面板和背景由 TextureRect 显示，音符由对象池中的 Node2D 实例按透视比例绘制，判定圈以屏幕宽度决定尺寸。使用二维绘制实现伪 3D；`Notes` 容器保留作扩展用途。
 
 ## 曲包
 
@@ -123,11 +125,11 @@ Pause 冻结音频和谱面；应用失焦或转入后台同样进入暂停，�
 
 目标是：音符在 timing `t` 到达角位置 `theta1`，玩家通过转动设备改变它在屏幕上的相对角位置；`phi` 不作为命中条件。径向距离由接近 timing 的过程决定，视觉上可以用二维极坐标表现，不必为每个音符创建三维物体。
 
-Catch 在设备正左和正右各有判定点，因此设备旋转 180° 后可由另一侧接住同一角位置的音符。Rotate 按旋转角加速度判定，与起始设备角度无关。两者均不需要保存设备累计转过的圈数；角度 wrap 本身不是缺陷。
+Catch 在设备正左和正右各有判定点，因此设备旋转 180° 后可由另一侧接住同一角位置的音符。Rotate 默认按旋转角速度判定，可选同时检查角加速度并取较高判定，与起始设备角度无关。两者均不需要保存设备累计转过的圈数；角度 wrap 本身不是缺陷。
 
 角度统一使用弧度，逆时针为正。HANDHOLD 和 ACCEL 以屏幕上方朝上时的屏幕右侧为固定 0°，不随校准持握角改变；DESKTOP 以校准完成时的屏幕右侧为 0°。音符屏幕角为谱面角减设备角；绘图时反转屏幕 Y。体感输出已接入显示、Catch、Flick 与 Rotate，公式及有效范围见 [角度模型](docs/gyroscope-review.md#角度模型)。
 
-Tap 的 Perfect+ / Perfect / Good 分别为 ±40 / ±80 / ±120 ms；其他类型的 Perfect+ 使用 ±80 ms，Good 使用 ±120 ms，Slide 无 Good。Tap/Slide 共用触区时存在时间顺序阻挡；Flick/Catch/Rotate 独立检查。Rotate 使用有方向的角加速度，暂定 Perfect+ 约 1172°/s²，Good 为一半，仍需实机调节。完整空间条件、释放时机和计分公式见 [游玩规则](docs/gameplay-rules.md)。
+Tap 的 Perfect+ / Perfect / Good 分别为 ±40 / ±80 / ±120 ms；其他类型的 Perfect+ 使用 ±80 ms，Good 使用 ±120 ms，Slide 无 Good。Tap/Slide 共用触区时存在时间顺序阻挡；Flick/Catch/Rotate 独立检查。Rotate 按谱面方向检查角速度，暂定 Perfect+ 为 93.75°/s；可选角加速度阈值约 1172°/s²，两种方式的 Good 阈值均为一半，仍需实机调节。完整空间条件、释放时机和计分公式见 [游玩规则](docs/gameplay-rules.md)。
 
 ## 设置与当前缺口
 
@@ -141,11 +143,13 @@ Tap 的 Perfect+ / Perfect / Good 分别为 ±40 / ±80 / ±120 ms；其他类�
 
 DESKTOP 指设备平放的使用方式。三种模式现已分别计算角度；HANDHOLD / DESKTOP 积分三轴陀螺仪，ACCEL 从平滑后的加速度重力投影估计角度。调用方须检查 `angle_valid` 和 `acceleration_valid`。暂停、失焦、输入中断或进入不支持姿态后需要重新校准；DESKTOP 的零点随新校准更新。
 
-默认流速为 4，界面范围 1–8；默认音频延迟为 0 ms，范围 ±2000 ms。提前拍数为 `note_distance × 4 / note_speed`，再按分段 BPM 换算出现时间，至少提前 160 ms。旧 `render_timing` 配置保留兼容读写，关卡不再用它决定出现时间；`render_pool = 128` 尚未用于对象池。
+默认流速为 4，界面范围 1–8；默认音频延迟为 0 ms，范围 ±2000 ms。提前拍数为 `note_distance × 4 / note_speed`，再按分段 BPM 换算出现时间，至少提前 160 ms。`render_timing = 4` 表示在出现前再提前四拍准备隐藏绘制实例，`render_pool = 128` 控制对象池保留容量，两项通过配置文件读写。每帧最多预备 8 个音符，到出现时间再显示，释放后复用；同时可见音符超出容量时临时扩容，释放后收回超额实例。不会在进入关卡时按整张谱面创建全部绘制实例。
 
 设置底部使用 Previous / Next 切换两页：第一页为输入模式、速度和延迟；第二页顶部左半区域显示 Pause on sensor failure，右半显示 Show EARLY/LATE/OFF，原速度区显示 Note size，原延迟区显示 Note Distance。音符大小默认 1，音符距离默认 5，均为 1–10，使用 ±1、±0.1、±0.01 按钮调整，分别保存为 `note_size` 和 `note_distance`，已应用于绘制尺寸与接近时间。EARLY/LATE/OFF 默认关闭，开启后按类型与判定显示时机/偏离提示。翻页保留修改，点击 SET! 保存两页的设置。
 
 **传感器失效时暂停（默认关闭）**：开启后，采样失败、读数异常或设备姿态不受支持时会自动暂停。关闭时播放继续，可通过暂停后恢复来重新校准。此设置不影响应用失焦或进入后台时的自动暂停。
+
+**Rotate 角加速度备选（默认关闭）**：第二页顶部选项下方提供 `Also judge Rotate by angular acceleration`。关闭时仅使用角速度；开启时同时检查角速度与角加速度，取较高判定，保存为 `rotate_acceleration`。两者独立检查方向及阈值，不相加或抵消。
 
 设置使用 `user://preferences.json`，首次保存会自动创建文件。配置缺失时使用默认值；JSON 损坏或顶层不是对象时保留当前设置并输出警告。字段逐项验证，缺失、类型错误或超出范围的值不会覆盖当前值（启动时为默认值），其他有效字段仍会加载。读写失败会输出警告；保存逻辑集中在 `Globals.save_config()`。
 
@@ -159,6 +163,7 @@ godot --headless --path . --script tests/preferences_test.gd
 godot --headless --path . --script tests/settings_test.gd
 godot --headless --path . --script tests/playback_test.gd
 godot --headless --path . --script tests/gameplay_test.gd
+godot --headless --path . --script tests/render_pool_test.gd
 ```
 
 体感测试通过 `feed_sample(gyro, gravity, delta)` 输入已知三维姿态对应的数据，验证三种模式、校准零偏、跨 ±π、30/60/120 FPS、Catch 半圈等价、Rotate 加减速和实际关卡节点生命周期。测试不会修改用户偏好文件。通过模拟测试不代表已经验证手机噪声、漂移和延迟。

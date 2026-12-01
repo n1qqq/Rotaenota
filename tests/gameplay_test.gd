@@ -156,18 +156,22 @@ func test_catch_rotate() -> void:
 	judge.advance(1.13, deg_to_rad(40), true)
 	check(judge.results.get(0) == "good", "Catch checks a crossing before deadline even when next sample arrives after it")
 	judge = judge_for([note(0, "r")])
+	judge.use_rotate_acceleration = true
 	judge.advance(.96, 2.0, true, -Rules.ROTATE_PLUS_ACCEL, true)
 	check(judge.results.get(0) == "perfect+", "Rotate uses signed acceleration regardless of angle")
 	judge = judge_for([note(0, "r")])
+	judge.use_rotate_acceleration = true
 	judge.advance(.96, 0, true, Rules.ROTATE_PLUS_ACCEL, true)
 	judge.advance(1.121, 1, true, 0, true)
 	check(judge.results.get(0) == "miss", "Wrong acceleration direction does not hit Rotate")
 	judge = judge_for([note(0, "r")])
+	judge.use_rotate_acceleration = true
 	judge.advance(.96, 0, true, 0, true)
 	judge.advance(1.04, -1, true, 0, true)
 	judge.advance(1.121, -2, true, 0, true)
-	check(judge.results.get(0) == "miss", "Uniform rotation alone does not hit Rotate")
+	check(judge.results.get(0) == "miss", "No valid velocity or acceleration cannot hit Rotate")
 	judge = judge_for([note(0, "r")])
+	judge.use_rotate_acceleration = true
 	judge.advance(.95, 0, true, -Rules.ROTATE_GOOD_ACCEL, true)
 	check(judge.results.is_empty(), "Early Rotate Good remains provisional")
 	judge.advance(1.121, 0, true)
@@ -229,7 +233,7 @@ func test_sample_rates_and_feedback() -> void:
 		for i in range(1, int(fps * .4) + 2):
 			var at := .8 + i / float(fps)
 			var accel := -Rules.ROTATE_PLUS_ACCEL * 1.1 if at >= .94 and at <= 1.04 else 0.0
-			judge.advance(at, 0, true, accel, true)
+			judge.advance(at, 0, true, accel, true, -Rules.ROTATE_PLUS_SPEED if absf(at - 1) <= .08 else 0.0, true)
 			judge.move(0, point(0, 500 + (at - .8) * 600))
 			if at >= 1.0 and not clicked:
 				judge.press(1, point(180))
@@ -249,6 +253,7 @@ func run() -> void:
 	test_flick()
 	test_history()
 	test_catch_rotate()
+	test_rotate_modes()
 	test_score()
 	test_projection_and_rewind()
 	test_sample_rates_and_feedback()
@@ -259,12 +264,21 @@ func run() -> void:
 func test_scene_integration() -> void:
 	root.size = Vector2i(1280, 720)
 	var globals = root.get_node("Globals")
-	var saved: Array = [globals.current_level_info, globals.gyro_type, globals.offset]
+	var saved: Array = [globals.current_level_info, globals.gyro_type, globals.offset,
+		globals.rotate_acceleration, globals.render_timing, globals.render_pool]
 	globals.current_level_info = {"path": "res://demo/demo_0/", "config": JSON.parse_string(FileAccess.get_file_as_string("res://demo/demo_0/config.json"))}
 	globals.gyro_type = 0
 	globals.offset = 0
+	globals.rotate_acceleration = true
+	globals.render_timing = 2.0
+	globals.render_pool = 4
 	var level = load("res://scn/level.tscn").instantiate()
 	root.add_child(level)
+	check(level.judge.use_rotate_acceleration and level.note_view.pool_limit == 4,
+		"Level connects Rotate alternative and pool preferences")
+	var first_note: Dictionary = level.chart_timeline.notes[0]
+	check(is_equal_approx(level.bpm_map.seconds_to_beat(first_note.spawn_seconds)
+		- level.bpm_map.seconds_to_beat(first_note.prepare_seconds), 2.0), "Level applies render timing in beats")
 	level.playback.manual_clock = true
 	level.playback.compensate_output_latency = false
 	calibrate_scene(level)
@@ -301,6 +315,9 @@ func test_scene_integration() -> void:
 	globals.current_level_info = saved[0]
 	globals.gyro_type = saved[1]
 	globals.offset = saved[2]
+	globals.rotate_acceleration = saved[3]
+	globals.render_timing = saved[4]
+	globals.render_pool = saved[5]
 
 func calibrate_scene(level: Node) -> void:
 	var init = level.gyro_initializer
@@ -309,3 +326,49 @@ func calibrate_scene(level: Node) -> void:
 		if not init.is_calibrating: break
 		init.feed_sample(Vector3.ZERO, Vector3.DOWN * 9.80665, 1.0 / 60)
 	if is_instance_valid(level.gyro_agent): level.gyro_agent.poll_sensors = false
+
+func test_rotate_modes() -> void:
+	var judge = judge_for([note(0, "r")])
+	check(not judge.use_rotate_acceleration, "Rotate acceleration alternative defaults off")
+	judge.advance(1, 0, true, -Rules.ROTATE_PLUS_ACCEL * 10, true)
+	judge.advance(1.121, 0, true)
+	check(judge.results.get(0) == "miss", "Acceleration alone is ignored by default")
+	for alternative in [false, true]:
+		judge = judge_for([note(0, "r")])
+		judge.use_rotate_acceleration = alternative
+		judge.advance(.92, 2, true, 0, true, -Rules.ROTATE_PLUS_SPEED, true)
+		check(judge.results.get(0) == "perfect+", "Steady directional velocity hits Rotate in both modes")
+		judge = judge_for([note(0, "r")])
+		judge.use_rotate_acceleration = alternative
+		judge.advance(1.08, 0, true, Rules.ROTATE_PLUS_ACCEL, true, -Rules.ROTATE_PLUS_SPEED, true)
+		check(judge.results.get(0) == "perfect+", "Opposite acceleration cannot cancel velocity Perfect+")
+	judge = judge_for([note(0, "r")])
+	judge.use_rotate_acceleration = true
+	judge.advance(.96, 0, true, -Rules.ROTATE_PLUS_ACCEL, true, -Rules.ROTATE_GOOD_SPEED, true)
+	check(judge.results.get(0) == "perfect+", "Acceleration Perfect+ wins over velocity Good")
+	judge = judge_for([note(0, "r")])
+	judge.use_rotate_acceleration = true
+	judge.advance(.96, 0, true, -Rules.ROTATE_GOOD_ACCEL, true, -Rules.ROTATE_GOOD_SPEED, true)
+	check(judge.results.is_empty(), "Two Good motions do not add up to Perfect+")
+	judge.advance(1.04, 0, true, 0, false, -Rules.ROTATE_PLUS_SPEED, true)
+	check(judge.results.get(0) == "perfect+", "Provisional acceleration Good upgrades via velocity")
+	for error in [-.12, -.08001, .08001, .12]:
+		judge = judge_for([note(0, "r")])
+		judge.advance(1 + error, 0, true, 0, false, -Rules.ROTATE_PLUS_SPEED, true)
+		check(judge.results.is_empty(), "Outside Perfect+ window velocity Good stays provisional")
+		judge.advance(1.121, 0, true)
+		check(judge.results.get(0) == "good", "Velocity Good completes Late")
+	for velocity in [Rules.ROTATE_PLUS_SPEED, -Rules.ROTATE_GOOD_SPEED * .99]:
+		judge = judge_for([note(0, "r")])
+		judge.advance(1, 0, true, 0, false, velocity, true)
+		judge.advance(1.121, 0, true)
+		check(judge.results.get(0) == "miss", "Wrong direction or below minimum velocity misses")
+	judge = judge_for([note(0, "r")])
+	judge.advance(1, 0, true, 0, false, -Rules.ROTATE_PLUS_SPEED, false)
+	judge.advance(1.121, 0, true)
+	check(judge.results.get(0) == "miss", "Invalid velocity sample cannot judge")
+	var counterclockwise := note(0, "r")
+	counterclockwise.direction = "counterclockwise"
+	judge = judge_for([counterclockwise])
+	judge.advance(1, 0, true, 0, false, Rules.ROTATE_PLUS_SPEED, true)
+	check(judge.results.get(0) == "perfect+", "Counterclockwise Rotate uses positive velocity")

@@ -10,6 +10,9 @@ const CATCH_GOOD_ANGLE := PI / 12.0
 const TAP_EARLY := 0.160
 const WINDOW := 0.120
 const PLUS_WINDOW := 0.080
+# 15 degrees / 160 ms, independently tuned from Catch's position tolerance.
+const ROTATE_PLUS_SPEED := (PI / 12.0) / 0.160
+const ROTATE_GOOD_SPEED := ROTATE_PLUS_SPEED * 0.5
 # Starting from rest, 15 degrees in 160 ms: a = 2 * angle / duration^2.
 # A tuning estimate, not a requirement imposed by Catch's angular tolerance.
 const ROTATE_PLUS_ACCEL := 2.0 * (PI / 12.0) / (0.160 * 0.160)
