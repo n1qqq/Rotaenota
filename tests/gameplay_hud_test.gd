@@ -122,6 +122,16 @@ func capture_preview() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("res://.godot/gameplay-hud-preview.png")
+	# Visible fixtures on the real panel line, independently of calibration.
+	level.active_notes = {
+		0: {"id": 0, "type": "t", "params": [0.0, 0.0], "time_seconds": 0.0, "spawn_seconds": -2.0},
+		1: {"id": 1, "type": "t", "params": [180.0, 0.0], "time_seconds": 0.0, "spawn_seconds": -2.0}}
+	level._sync_playfield_geometry()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("res://.godot/gameplay-ring-alignment-preview.png")
+	level.active_notes.clear()
+	level._sync_playfield_geometry()
 	level._on_motion_calibration_failed("Calibration failed. Hold the device still in a supported pose, then retry.")
 	await process_frame
 	await RenderingServer.frame_post_draw

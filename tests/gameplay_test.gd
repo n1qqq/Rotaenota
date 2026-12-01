@@ -281,6 +281,19 @@ func test_scene_integration() -> void:
 		- level.bpm_map.seconds_to_beat(first_note.prepare_seconds), 2.0), "Level applies render timing in beats")
 	level.playback.manual_clock = true
 	level.playback.compensate_output_latency = false
+	level.gyro_initializer.poll_sensors = false
+	for screen_size in [Vector2i(1157, 655), Vector2i(1280, 720)]:
+		root.size = screen_size
+		await process_frame
+		var screen: Vector2 = root.get_visible_rect().size
+		var panel: Rect2 = level.judgement_panel.get_global_rect()
+		var expected_radius := panel.size.x * NoteProjection.RING_RADIUS_RATIO
+		check(panel.get_center().is_equal_approx(screen * .5), "Existing panel stays centered at %s" % screen_size)
+		near(level.note_view.judgement_radius, expected_radius, "Projection radius follows actual panel before calibration")
+		near(level.judge.ring_radius, expected_radius, "Rotational Flick geometry shares the panel radius")
+		var fixture := note(50, "t", 0, 0)
+		var projected := NoteProjection.project(fixture, 0, 0, screen.x, level.note_view.judgement_radius)
+		near(projected.radius, expected_radius, "Timing position lands on the panel at different viewport sizes")
 	calibrate_scene(level)
 	var at: float = level.chart_timeline.notes[0].time_seconds
 	level.playback.advance(level.playback.initial_lead_seconds + at - .030)

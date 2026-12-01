@@ -8,17 +8,19 @@ var chart_time := 0.0
 var device_angle := 0.0
 var note_size := 1.0
 var viewport_size := Vector2(1280, 720)
+var judgement_radius := -1.0
 
 func bind_note(data: Dictionary, shared_textures: Dictionary) -> void:
 	note = data
 	textures = shared_textures
 	hide()
 
-func display(time: float, angle: float, size_setting: float, screen_size: Vector2) -> void:
+func display(time: float, angle: float, size_setting: float, screen_size: Vector2, line_radius: float = -1.0) -> void:
 	chart_time = time
 	device_angle = angle
 	note_size = size_setting
 	viewport_size = screen_size
+	judgement_radius = line_radius
 	show()
 	queue_redraw()
 
@@ -33,7 +35,7 @@ func _draw() -> void:
 	if type == "line": return
 	var data: Dictionary = note.duplicate()
 	data.kind = type
-	var pose := NoteProjection.project(data, chart_time, device_angle, viewport_size.x)
+	var pose := NoteProjection.project(data, chart_time, device_angle, viewport_size.x, judgement_radius)
 	if type == "rotate":
 		_draw_rotate(note, pose, origin)
 		return

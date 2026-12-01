@@ -38,6 +38,7 @@ var _application_focused := true
 var _level_loaded := false
 @onready var bg = $Aspect2/Background
 @onready var notes_container = $Notes
+@onready var judgement_panel: TextureRect = $Aspect1/ControlPanel
 @onready var bpm: float
 @onready var chart_data: Dictionary
 @onready var metas: Array[Dictionary] = []	## Meta info. Flipped to avoid frequent revision of indeces
@@ -72,6 +73,9 @@ func _ready():
 	note_view = GameplayView.new()
 	note_view.pool_limit = Globals.render_pool
 	add_child(note_view)
+	judgement_panel.resized.connect(_sync_playfield_geometry)
+	get_viewport().size_changed.connect(_sync_playfield_geometry)
+	_sync_playfield_geometry()
 	_end_time = music.get_length() + Globals.offset / 1000.0
 	for note in chart_timeline.notes:
 		_end_time = maxf(_end_time, note.time_seconds + .121)
@@ -271,9 +275,20 @@ func _update_judgement(seconds: float) -> void:
 		accel = gyro_agent.angular_acceleration_rad_s2
 		accel_valid = gyro_agent.acceleration_valid
 		velocity = gyro_agent.angular_velocity_rad_s
-	var screen := get_viewport_rect().size
-	judge.set_geometry(screen * .5, screen.x, screen.x * NoteProjection.RING_RADIUS_RATIO)
+	_set_judgement_geometry()
 	judge.advance(seconds, _device_angle, valid, accel, accel_valid, velocity, valid)
+
+func _set_judgement_geometry() -> void:
+	var screen := get_viewport_rect().size
+	# AspectRatioContainer determines the actual displayed panel dimensions.
+	# Use that same radius for note projection and rotational Flick distance.
+	note_view.judgement_radius = judgement_panel.size.x * NoteProjection.RING_RADIUS_RATIO
+	judge.set_geometry(screen * .5, screen.x, note_view.judgement_radius)
+
+func _sync_playfield_geometry() -> void:
+	if not is_instance_valid(note_view): return
+	_set_judgement_geometry()
+	note_view.update_notes(active_notes.values(), chart_seconds, _device_angle, Globals.note_size, get_viewport_rect().size)
 
 func _on_note_judged(id: int, result: String, _error: float, detail: String) -> void:
 	# Confirmation can precede visual release; a held Slide still blocks shared touches.

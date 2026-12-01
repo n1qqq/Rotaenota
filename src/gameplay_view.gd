@@ -4,7 +4,6 @@ const NoteVisual = preload("res://src/note_visual.gd")
 const PREPARE_PER_FRAME := 8
 
 const Rules = preload("res://src/judgement_rules.gd")
-const NoteProjection = preload("res://src/note_projection.gd")
 const TEXTURES := {
 	"tap": preload("res://res/notes/Tap.png"),
 	"slide": preload("res://res/notes/Slide_Small.png"),
@@ -22,10 +21,9 @@ var _draw_ids: Array = []
 var _prepare_frame := -1
 var _prepared_this_frame := 0
 var visible_notes: Array[Dictionary] = []
-var chart_time := 0.0
-var device_angle := 0.0
-var note_size := 1.0
-var viewport_size := Vector2(1280, 720)
+# Level supplies the actual panel radius. Standalone previews may use the
+# projection's viewport-width fallback until a panel is available.
+var judgement_radius := -1.0
 
 func _ready() -> void:
 	for key in TEXTURES:
@@ -96,21 +94,9 @@ func update_notes(notes: Array, time: float, angle: float, size_setting: float, 
 	var draw_ids: Array = []
 	for note in visible_notes:
 		var visual: Node2D = instances[note.id] if instances.has(note.id) else _acquire(note)
-		visual.display(time, angle, size_setting, screen_size)
+		visual.display(time, angle, size_setting, screen_size, judgement_radius)
 		draw_ids.append(note.id)
 	if draw_ids != _draw_ids:
 		for i in range(draw_ids.size()):
 			move_child(instances[draw_ids[i]], i)
 		_draw_ids = draw_ids
-	chart_time = time
-	device_angle = angle
-	note_size = size_setting
-	viewport_size = screen_size
-	queue_redraw()
-
-func _draw() -> void:
-	var origin := viewport_size * .5
-	var radius := viewport_size.x * NoteProjection.RING_RADIUS_RATIO
-	draw_arc(origin, radius, 0, TAU, 160, Color(1, 1, 1, .35), 2.0, true)
-	for side in [-1, 1]:
-		draw_circle(origin + Vector2(radius * side, 0), 6, Color(1, .4, .7, .8))
