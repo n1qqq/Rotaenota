@@ -34,7 +34,7 @@ func set_font_size(str: String, size: int) -> String:
 ## Get settings from Globals. Used as an update fn
 func read_settings():
 	speed_label.text = set_font_size(str(Globals.note_speed) + " x", 24)
-	offset_label.text = set_font_size(str(Globals.offset) + " ms", 24)
+	offset_label.text = set_font_size("Audio delay: " + str(Globals.offset) + " ms", 24)
 	gyro_button.selected = Globals.gyro_type
 
 ## Store settings to preferences.json file

@@ -1,8 +1,22 @@
 extends Control
 
+signal note_spawned(note: Dictionary)
+signal notes_cleared_for_rewind
+
 @onready var chart_parser = preload("res://src/chart_parser.gd")
 const GyroInitializer = preload("res://src/gyroscope_initializer.gd")
 const GyroAgent = preload("res://src/gyroscope_agent.gd")
+const BpmMap = preload("res://src/bpm_map.gd")
+const ChartTimeline = preload("res://src/chart_timeline.gd")
+const LevelPlayback = preload("res://src/level_playback.gd")
+var bpm_map = BpmMap.new()
+var chart_timeline = ChartTimeline.new()
+var playback: Node
+var chart_seconds := 0.0
+var chart_beat := 0.0
+var active_notes: Dictionary = {}
+var _pause_button: Button
+var _clock_label: Label
 var gyro_initializer: Node
 var gyro_agent: Node
 var motion_ready := false
@@ -12,18 +26,15 @@ var _application_focused := true
 var _level_loaded := false
 @onready var bg = $Aspect2/Background
 @onready var notes_container = $Notes
-@onready var start_timestamp: int
-@onready var prev_timestamp: int
 @onready var bpm: float
 @onready var chart_data: Dictionary
 @onready var metas: Array[Dictionary] = []	## Meta info. Flipped to avoid frequent revision of indeces
 @onready var notes: Array[Dictionary] = []	## Note info. Flipped to avoid frequent revision of indeces
 @onready var lines: Array[Dictionary] = []	## Line info. Flipped to avoid frequent revision of indeces
 @onready var music: AudioStream
-@onready var music_playback
 
 func _ready():
-	if !setup():
+	if not setup() or not initialize_chart_data():
 		var lbl = RichTextLabel.new()
 		lbl.bbcode_enabled = true
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -37,14 +48,22 @@ func _ready():
 		get_tree().change_scene_to_file("res://scn/level_select.tscn")
 		return
 	
-	initialize_chart_data()
 	_level_loaded = true
 	_setup_motion_controls()
+	playback = LevelPlayback.new()
+	add_child(playback)
+	playback.configure(music, Globals.offset)
+	playback.clock_changed.connect(_on_chart_clock_changed)
+	playback.rewound.connect(_on_playback_rewound)
+	playback.state_changed.connect(_update_playback_controls)
+	_update_playback_controls()
 	start_motion_calibration()
 
 
 func _setup_motion_controls() -> void:
 	var controls := VBoxContainer.new()
+	# Resume and exit remain usable while the rest of the scene tree is paused.
+	controls.process_mode = Node.PROCESS_MODE_ALWAYS
 	controls.position = Vector2(16, 16)
 	add_child(controls)
 	_motion_status = Label.new()
@@ -53,6 +72,12 @@ func _setup_motion_controls() -> void:
 	_retry_calibration.text = "Recalibrate"
 	_retry_calibration.pressed.connect(start_motion_calibration)
 	controls.add_child(_retry_calibration)
+	_pause_button = Button.new()
+	_pause_button.text = "Pause"
+	_pause_button.pressed.connect(_on_pause_pressed)
+	controls.add_child(_pause_button)
+	_clock_label = Label.new()
+	controls.add_child(_clock_label)
 	var back := Button.new()
 	back.text = "Back"
 	back.pressed.connect(_on_Back_pressed)
@@ -72,6 +97,11 @@ func _clear_motion_nodes() -> void:
 func start_motion_calibration() -> void:
 	if not _level_loaded or not _application_focused or get_tree().paused:
 		return
+	if is_instance_valid(playback) and playback.state == LevelPlayback.State.RUNNING:
+		# Recalibration is another way to suspend gameplay; it cannot bypass replay lock.
+		if playback.is_rewinding() and motion_ready:
+			return
+		playback.pause(true)
 	_clear_motion_nodes()
 	_motion_status.text = "Hold still for calibration (2 seconds)."
 	_retry_calibration.disabled = true
@@ -80,6 +110,7 @@ func start_motion_calibration() -> void:
 	gyro_initializer.completed.connect(_on_motion_calibrated)
 	gyro_initializer.failed.connect(_on_motion_calibration_failed)
 	add_child(gyro_initializer)
+	_update_playback_controls()
 
 
 func _on_motion_calibrated(gravity: Vector3, bias: Vector3) -> void:
@@ -99,12 +130,19 @@ func _on_motion_calibrated(gravity: Vector3, bias: Vector3) -> void:
 	motion_ready = true
 	_motion_status.text = "Calibration complete."
 	_retry_calibration.disabled = false
+	if is_instance_valid(playback):
+		if playback.state == LevelPlayback.State.STOPPED:
+			playback.start()
+		elif playback.state == LevelPlayback.State.PAUSED:
+			playback.resume()
+	_update_playback_controls()
 
 
 func _on_motion_calibration_failed(reason: String) -> void:
 	_clear_motion_nodes()
 	_motion_status.text = reason
 	_retry_calibration.disabled = false
+	_update_playback_controls()
 
 
 func _notification(what: int) -> void:
@@ -112,14 +150,19 @@ func _notification(what: int) -> void:
 		return
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_application_focused = false
+		if is_instance_valid(playback):
+			playback.pause(true)
 		_clear_motion_nodes()
 	elif what == NOTIFICATION_PAUSED:
+		if is_instance_valid(playback):
+			playback.pause(true)
 		_clear_motion_nodes()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		_application_focused = true
 		call_deferred("start_motion_calibration")
 	elif what == NOTIFICATION_UNPAUSED:
 		call_deferred("start_motion_calibration")
+	_update_playback_controls()
 
 func setup() -> bool:
 	if not Globals.current_level_info.has("config") or not Globals.current_level_info.has("path"):
@@ -153,20 +196,26 @@ func setup() -> bool:
 	else:
 		push_error("Unsupported audio format (We support mp3, wav, and ogg vorbis).")
 		return false
-	return true
+	return music != null
 
 func _physics_process(_delta: float) -> void:
 	if motion_ready and is_instance_valid(gyro_agent) and not gyro_agent.is_calibrated:
+		motion_ready = false
 		start_motion_calibration()
 
-## Unwraps chart_data into METAS and NOTES, do respective calculations, then flip the arrays back-to-front.
-func initialize_chart_data() -> void:
+func initialize_chart_data() -> bool:
+	if bpm_map.configure(chart_data.metadata) != OK:
+		push_error(bpm_map.error_message)
+		return false
+	if chart_timeline.configure(chart_data.notes, bpm_map, Globals.render_timing) != OK:
+		push_error(chart_timeline.error_message)
+		return false
 	metas.clear()
 	notes.clear()
 	lines.clear()
 	for meta in chart_data.metadata:
 		metas.append(meta)
-	for note in chart_data.notes:
+	for note in chart_timeline.notes:
 		notes.append(note)
 	for line in chart_data.lines:
 		lines.append(line)
@@ -174,6 +223,59 @@ func initialize_chart_data() -> void:
 	notes.reverse()
 	lines.reverse()
 	chart_data = {}
+	return true
+
+
+func _on_chart_clock_changed(seconds: float) -> void:
+	chart_seconds = seconds
+	chart_beat = bpm_map.seconds_to_beat(seconds)
+	bpm = bpm_map.bpm_at_seconds(seconds)
+	_clock_label.text = "%.2f s  |  Beat %.2f  |  %.1f BPM" % [seconds, chart_beat, bpm]
+	for note in chart_timeline.take_visible(seconds):
+		active_notes[note.id] = note
+		note_spawned.emit(note)
+	_update_playback_controls()
+
+
+func _on_playback_rewound(_previous: float, current: float) -> void:
+	# A future renderer must remove its current visuals, without clearing shown IDs.
+	active_notes.clear()
+	for note_node in notes_container.get_children():
+		note_node.queue_free()
+	chart_timeline.rewind_to(current)
+	notes_cleared_for_rewind.emit()
+
+
+func register_note_result(id: int, result: String) -> void:
+	if not active_notes.has(id) or playback.state != LevelPlayback.State.RUNNING:
+		return
+	chart_timeline.resolve_note(id, result)
+	active_notes.erase(id)
+
+
+func _on_pause_pressed() -> void:
+	if get_tree().paused:
+		get_tree().paused = false
+	elif is_instance_valid(playback) and playback.pause():
+		get_tree().paused = true
+	_update_playback_controls()
+
+
+func _update_playback_controls() -> void:
+	if not is_inside_tree() or not is_instance_valid(_pause_button) or not is_instance_valid(playback):
+		return
+	_pause_button.text = "Resume" if get_tree().paused else "Pause"
+	_pause_button.disabled = not get_tree().paused and not playback.can_pause()
+	if playback.state == LevelPlayback.State.RUNNING and playback.is_rewinding():
+		_pause_button.text = "Replaying (%.1f s)" % maxf(0.0, playback.rewind_until_seconds - playback.chart_seconds)
+		_retry_calibration.disabled = true
+	elif motion_ready:
+		_retry_calibration.disabled = false
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(playback):
+		playback.stop()
 
 func _input(event):
 	# 处理触摸输入
@@ -185,4 +287,9 @@ func handle_touch_input(touch_event):
 	pass
 
 func _on_Back_pressed():
+	if is_instance_valid(playback):
+		playback.stop()
+	# Leaving a paused level must not leave the selection menu paused.
+	_level_loaded = false
+	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scn/level_select.tscn")
