@@ -42,11 +42,13 @@ BPM 必须为有限正数，变化拍必须为有限非负数，非法数据拒�
 
 ## 音符调度接口
 
-`chart_timeline.gd` 以谱面源数组下标作为稳定 ID，同拍和弦不会合并。`take_visible()` 到达出现时刻后只返回一次，并立即记入 `shown_ids`。
+`chart_timeline.gd` 以谱面源数组下标作为稳定 ID，同拍和弦不会合并。`take_visible()` 在每轮播放中到达出现时刻后只返回一次，并记入 `shown_ids`；回滚时重新建立本轮出现记录。
 
-`level.gd` 发出 `note_spawned(note)`，其中包含原始字段及 `id`、`beat`、`time_seconds`、`spawn_seconds`；渲染器可订阅创建节点。判定层调用 `register_note_result(id, result)` 登记结果（例如 `hit` / `miss`）。
+`level.gd` 发出 `note_spawned(note)`，其中包含原始字段及 `id`、`beat`、`time_seconds`、`spawn_seconds`；渲染器可订阅创建节点。判定层调用 `register_note_result(id, result)` 登记结果（例如 `perfect+` / `perfect` / `good` / `miss`）。
 
-回滚时清空活动音符及 `Notes` 容器，发出 `notes_cleared_for_rewind`，重置调度游标但保留出现与判定记录。已经出现的音符，无论成功、失败或尚未判定，都不重新发出；尚未出现的音符仍按原时间出现。当前尚未实现渲染与自动 Miss 判定，因此这些接口只建立时间和去重契约。
+回滚时清空活动音符及 `Notes` 容器，发出 `notes_cleared_for_rewind`，清除本轮出现记录并保留所有判定结果。筛选下限为暂停前的谱面时间减 0.2 秒：判定时间早于下限的音符不再发出，恰好在下限或之后的未判定音符可以重新出现。已有任何判定结果（包括 perfect+、perfect、good、miss）的音符始终排除。筛选不使用音符提前出现的时刻，也不使用回滚后的时间。
+
+允许重现的音符若已在回滚起点之前开始接近，会在恢复的首个时钟更新中立即重新发出；其他音符等到出现时刻再发出。后续暂停只会推进筛选下限，不会复活更早已排除的音符。当前尚未实现渲染与自动 Miss 判定，因此这些接口只建立时间和去重契约。
 
 ## 验证
 

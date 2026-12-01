@@ -1,11 +1,13 @@
 extends RefCounted
 
 # Stable IDs are source note indices, not timestamps (chords can share a time).
-# Visibility and judgement are separate: a note is remembered as soon as emitted.
+# Visibility is reset on rewind; judgement results survive it.
+const RESUME_GRACE_SECONDS := 0.2
 var notes: Array[Dictionary] = []
 var shown_ids: Dictionary = {}
 var resolved_ids: Dictionary = {}
 var _cursor := 0
+var _minimum_note_time := -INF
 var error_message := ""
 
 
@@ -14,6 +16,7 @@ func configure(source_notes: Array, bpm_map: RefCounted, lead_beats: float) -> E
 	shown_ids.clear()
 	resolved_ids.clear()
 	_cursor = 0
+	_minimum_note_time = -INF
 	error_message = ""
 	for id in range(source_notes.size()):
 		var note: Dictionary = source_notes[id].duplicate(true)
@@ -43,7 +46,7 @@ func take_visible(chart_seconds: float) -> Array[Dictionary]:
 	while _cursor < notes.size() and notes[_cursor].spawn_seconds <= chart_seconds:
 		var note := notes[_cursor]
 		_cursor += 1
-		if not shown_ids.has(note.id) and not resolved_ids.has(note.id):
+		if note.time_seconds >= _minimum_note_time and not shown_ids.has(note.id) and not resolved_ids.has(note.id):
 			shown_ids[note.id] = true
 			result.append(note)
 	return result
@@ -54,8 +57,11 @@ func resolve_note(id: int, result: String) -> void:
 		resolved_ids[id] = result
 
 
-func rewind_to(chart_seconds: float) -> void:
-	# Keep both ledgers. Unjudged but previously visible notes must not respawn either.
+func rewind_to(pause_seconds: float) -> void:
+	# Eligibility uses judgement time relative to the pause, not spawn/rewind time.
+	# Exactly 200 ms before pause remains eligible. Older cutoffs never move back.
+	_minimum_note_time = maxf(_minimum_note_time, pause_seconds - RESUME_GRACE_SECONDS)
+	shown_ids.clear()
 	_cursor = 0
-	while _cursor < notes.size() and notes[_cursor].spawn_seconds < chart_seconds:
-		_cursor += 1
+	# Scan from the start so eligible notes whose lead-in began before the rewind
+	# position can be recreated immediately on the next clock update.

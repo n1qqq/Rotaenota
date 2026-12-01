@@ -240,12 +240,12 @@ func _on_chart_clock_changed(seconds: float) -> void:
 	_update_playback_controls()
 
 
-func _on_playback_rewound(_previous: float, current: float) -> void:
-	# A future renderer must remove its current visuals, without clearing shown IDs.
+func _on_playback_rewound(previous: float, _current: float) -> void:
+	# Rebuild eligible visuals while retaining all completed judgements.
 	active_notes.clear()
 	for note_node in notes_container.get_children():
 		note_node.queue_free()
-	chart_timeline.rewind_to(current)
+	chart_timeline.rewind_to(previous)
 	notes_cleared_for_rewind.emit()
 
 

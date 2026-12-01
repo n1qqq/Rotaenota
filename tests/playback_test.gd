@@ -131,12 +131,37 @@ func test_notes() -> void:
 	check(shown.size() == 3, "Chord notes keep distinct IDs")
 	timeline.resolve_note(shown[0].id, "hit")
 	timeline.resolve_note(shown[1].id, "miss")
-	timeline.rewind_to(-0.4)
-	check(timeline.take_visible(1.6).is_empty(), "Hit, miss and unjudged shown notes never respawn")
+	timeline.rewind_to(1.6)
+	shown = timeline.take_visible(1.6)
+	check(shown.size() == 1 and shown[0].id == 2, "Unjudged future note reappears, judged notes stay hidden")
 	check(timeline.resolved_ids.size() == 2, "Rewind preserves previous results")
 	shown = timeline.take_visible(4.1)
 	check(shown.size() == 1 and shown[0].id == 3, "Future unseen note still appears once")
 	check(timeline.take_visible(20).is_empty(), "Repeated clock updates cannot duplicate notes")
+
+
+func test_resume_window() -> void:
+	var map = BpmMap.new()
+	map.configure([{ "bpm": [60, 0] }])
+	var timeline = ChartTimeline.new()
+	var source: Array = []
+	for beat in [9.799, 9.8, 9.801, 10.0, 10.1, 10.05, 10.05, 10.05, 10.05, 20.0]:
+		source.append({"type": "t", "params": [0, beat]})
+	timeline.configure(source, map, 5.0)
+	timeline.take_visible(10.0)
+	var results := ["perfect+", "perfect", "good", "miss"]
+	for i in range(4):
+		timeline.resolve_note(i + 5, results[i])
+	timeline.rewind_to(10.0)
+	var replay: Array = timeline.take_visible(8.0)
+	var ids: Array = replay.map(func(note): return note.id)
+	check(ids == [1, 2, 3, 4], "Only unjudged notes at/after pause minus 200 ms reappear, including long lead-ins")
+	check(timeline.resolved_ids.size() == 4, "All four judgement results survive rewind")
+	check(timeline.take_visible(10).is_empty(), "Recreated notes do not duplicate during replay")
+	timeline.rewind_to(11.0)
+	check(timeline.take_visible(11.0).is_empty(), "Later pause excludes notes older than the new cutoff")
+	replay = timeline.take_visible(15.0)
+	check(replay.size() == 1 and replay[0].id == 9, "Unseen future notes appear normally")
 
 
 func calibrate(level: Node) -> void:
@@ -232,6 +257,7 @@ func run() -> void:
 	test_bpm()
 	test_playback()
 	test_notes()
+	test_resume_window()
 	await test_scene()
 	print("Playback tests: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
