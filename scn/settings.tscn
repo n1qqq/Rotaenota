@@ -148,7 +148,7 @@ bbcode_enabled = true
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="t" type="Button" parent="OffsetControls"]
+[node name="f" type="Button" parent="OffsetControls"]
 custom_minimum_size = Vector2(50, 50)
 layout_mode = 2
 text = "↑"
@@ -159,7 +159,7 @@ custom_minimum_size = Vector2(10, 0)
 layout_mode = 2
 bbcode_enabled = true
 
-[node name="tt" type="Button" parent="OffsetControls"]
+[node name="ff" type="Button" parent="OffsetControls"]
 custom_minimum_size = Vector2(50, 50)
 layout_mode = 2
 text = "↑↑"
@@ -170,7 +170,7 @@ custom_minimum_size = Vector2(10, 0)
 layout_mode = 2
 bbcode_enabled = true
 
-[node name="ttt" type="Button" parent="OffsetControls"]
+[node name="fff" type="Button" parent="OffsetControls"]
 custom_minimum_size = Vector2(50, 50)
 layout_mode = 2
 text = "↑↑↑"

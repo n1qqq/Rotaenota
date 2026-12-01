@@ -148,9 +148,9 @@ func _on_offset_buttons_pressed(name: String):
 		"sss":	val = -100
 		"ss":	val = -10
 		"s":	val = -1
-		"t":	val = 1
-		"tt":	val = 10
-		"ttt":	val = 100
+		"f":	val = 1
+		"ff":	val = 10
+		"fff":	val = 100
 	Globals.offset = clampf(Globals.offset + val, -2000, 2000)
 	read_settings()
 
