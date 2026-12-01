@@ -281,12 +281,12 @@ func _exit_tree() -> void:
 		playback.stop()
 
 func _input(event):
-	# 处理触摸输入
+	# handle input
 	if event is InputEventScreenTouch:
 		handle_touch_input(event)
 
 func handle_touch_input(touch_event):
-	# 处理触摸事件
+	# handle touch input
 	pass
 
 func _on_Back_pressed():
