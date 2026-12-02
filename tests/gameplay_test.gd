@@ -205,6 +205,12 @@ func test_score() -> void:
 		check(score.grade() == entry[1], "Score-only grade boundary %s" % entry[0])
 
 func test_projection_and_rewind() -> void:
+	# Artwork points right at rest; Godot screen rotations are clockwise-positive.
+	for example in [[0.0, 0.0, 0.0], [90.0, 0.0, -90.0], [0.0, -20.0, -20.0], [180.0, 0.0, -180.0]]:
+		var facing := NoteProjection.project(note(0, "t", 1, example[0]), 1, deg_to_rad(example[1]), 1000)
+		near(facing.rotation, deg_to_rad(example[2]), "Texture rotation for note %s / device %s" % [example[0], example[1]])
+		var forward := Vector2.RIGHT.rotated(facing.rotation)
+		check(forward.is_equal_approx(facing.offset.normalized()), "Image right points outward along the note's screen radius")
 	var data := note(0, "t", 1, -10)
 	var pose := NoteProjection.project(data, 1, deg_to_rad(-90), 1000)
 	check(pose.offset.x > 0 and pose.offset.y < 0, "World-fixed -10 degree note moves to device upper right after clockwise 90 degrees")
