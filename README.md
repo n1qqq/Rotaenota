@@ -97,15 +97,15 @@ n | catch : 210 | 17.875   // 第 17.875 拍，210°，Catch
 n | r | ccw : 2.5          # 第 2.5 拍，逆时针 Rotate
 ```
 
-| 命令 | 参数与含义 |
-| --- | --- |
-| `m / meta` + `b / bpm` | BPM值 \| 起始拍 |
-| `m / meta` + `l / line` | 线条元数据，行为未实现 |
-| `n / note` + `t / tap` | 角度（度） \| 拍数 |
-| `n / note` + `s / slide / d / drag` | 角度 \| 拍数；小音符子类型 `s/small/l/little`，大音符 `b/big/L/Large` |
-| `n / note` + `f / flick` | 角度 \| 拍数 |
-| `n / note` + `c / catch` | 角度 \| 拍数 |
-| `n / note` + `r / rotate` | 拍数；顺时针子类型 `c/cw/clockwise/r/red`，逆时针 `cc/ccw/counterclockwise/b/blue` |
+| 名称 | 命令 | 参数与含义 |
+| --- | --- | --- |
+| BPM | `m / meta` + `b / bpm` | BPM值 \| 起始拍 |
+| Line | `m / meta` + `l / line` | 线条元数据，行为未实现 |
+| Tap | `n / note` + `t / tap` | 角度（度） \| 拍数 |
+| Slide / Drag | `n / note` + `s / slide / d / drag` | 角度 \| 拍数；小音符子类型 `s/small/l/little`，大音符 `b/big/L/Large` |
+| Flick | `n / note` + `f / flick` | 角度 \| 拍数 |
+| Catch | `n / note` + `c / catch` | 角度 \| 拍数 |
+| Rotate | `n / note` + `r / rotate` | 拍数；顺时针子类型 `c/cw/clockwise/r/red`，逆时针 `cc/ccw/counterclockwise/b/blue` |
 
 参数含义来自示例谱面约定，目前解析器仅拆分字段并将可解析的数值转为 int / float，不验证音符参数数量，也不将别名统一为同一种 type。Rotate 附加 `direction`，Slide 附加 `style`。`line` 元数据实际进入 `metadata`，返回的 `lines` 数组仍为空。
 
