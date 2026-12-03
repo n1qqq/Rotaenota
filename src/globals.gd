@@ -3,7 +3,7 @@ extends Node
 enum GYRO { HANDHOLD, DESKTOP, ACCEL }
 
 var pause_on_sensor_failure := false
-var note_size := 1.0
+var note_size := 5.0
 var note_distance := 5.0
 var show_timing_feedback := false
 var rotate_acceleration := false
@@ -43,12 +43,12 @@ func load_config(path: String = settings_path) -> void:
 	# configurations can omit keys without losing their valid settings.
 	if _valid_number(data.get("gyro_type"), GYRO.HANDHOLD, GYRO.ACCEL, true):
 		gyro_type = int(data.gyro_type)
-	if _valid_number(data.get("note_speed"), 1.0, 8.0):
-		note_speed = float(data.note_speed)
-	if _valid_number(data.get("note_size"), 1.0, 10.0):
-		note_size = float(data.note_size)
-	if _valid_number(data.get("note_distance"), 1.0, 10.0):
-		note_distance = float(data.note_distance)
+	if _valid_number(data.get("note_speed"), -INF, INF):
+		note_speed = clampf(float(data.note_speed), 1, 8)
+	if _valid_number(data.get("note_size"), -INF, INF):
+		note_size = clampf(roundf(float(data.note_size)), 1, 10)
+	if _valid_number(data.get("note_distance"), -INF, INF):
+		note_distance = clampf(float(data.note_distance), 1, 10)
 	if _valid_number(data.get("offset"), -2000, 2000, true):
 		offset = int(data.offset)
 	if _valid_number(data.get("render_timing"), 0.0, INF) and data.render_timing > 0:

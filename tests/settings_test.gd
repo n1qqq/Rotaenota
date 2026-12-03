@@ -73,21 +73,34 @@ func run() -> void:
 	globals.note_size = 5.0
 	for button in ["ttt", "tt", "t"]:
 		panel.size_ctrls.get_node(button).pressed.emit()
-	check(absf(globals.note_size - 6.11) < .00001, "Size supports +1, +0.1 and +0.01")
+	check(globals.note_size == 6, "Size increments by integers; old fractional buttons are inactive")
 	for button in ["sss", "ss", "s"]:
 		panel.size_ctrls.get_node(button).pressed.emit()
 	check(absf(globals.note_size - 5.0) < .00001, "Size supports corresponding decreases")
 	globals.note_size = 10.0
-	panel.size_ctrls.get_node("t").pressed.emit()
+	panel.size_ctrls.get_node("ttt").pressed.emit()
 	check(globals.note_size == 10.0, "Size upper bound")
 	globals.note_size = 1.0
-	panel.size_ctrls.get_node("s").pressed.emit()
+	panel.size_ctrls.get_node("sss").pressed.emit()
 	check(globals.note_size == 1.0, "Size lower bound")
 	check(globals.note_speed == old_speed and globals.offset == old_offset, "Size buttons do not change speed or offset")
 	check(panel.next_page.disabled, "Last page navigation bound")
 	panel.previous_page.pressed.emit()
 	panel.next_page.pressed.emit()
 	check(globals.note_size == 1.0, "Paging preserves edited values")
+	for invalid in ["", "abc", "5abc", "NaN", "INF", "5.5"]:
+		panel._apply_numeric_input("note_size", invalid)
+		check(globals.note_size == 1, "Invalid size input preserves previous value: " + invalid)
+	panel._apply_numeric_input("note_size", "99")
+	check(globals.note_size == 10, "Manual size clamps to ten")
+	panel._apply_numeric_input("note_speed", "0")
+	check(globals.note_speed == 1, "Zero speed clamps before division")
+	panel._apply_numeric_input("note_speed", "3.25")
+	check(globals.note_speed == 3.25, "Fractional speed input accepted")
+	panel._apply_numeric_input("note_distance", "7.25")
+	check(globals.note_distance == 7.25, "Fractional distance input accepted")
+	panel._apply_numeric_input("note_distance", "7oops")
+	check(globals.note_distance == 7.25, "Mixed input does not partially parse")
 	if OS.get_cmdline_user_args().has("--capture"):
 		panel.position = (root.get_visible_rect().size - panel.size) * .5
 		await create_timer(.35).timeout
@@ -96,6 +109,7 @@ func run() -> void:
 	panel.queue_free()
 	await process_frame
 	paused = false
+	globals.note_speed = old_speed
 	globals.note_size = old_size
 	globals.note_distance = old_distance
 	globals.show_timing_feedback = old_feedback

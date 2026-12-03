@@ -2,9 +2,9 @@ extends Control
 
 var page := 0
 var size_ctrls: HBoxContainer
-var size_label: RichTextLabel
+var size_label: LineEdit
 var distance_ctrls: HBoxContainer
-var distance_label: RichTextLabel
+var distance_label: LineEdit
 var sensor_options: VBoxContainer
 var feedback_toggle: CheckButton
 var rotate_acceleration_toggle: CheckButton
@@ -24,13 +24,18 @@ func _ready():
 	size_ctrls = speed_ctrls.duplicate()
 	size_ctrls.name = "SizeControls"
 	add_child(size_ctrls)
-	size_label = size_ctrls.get_node("Speed")
-	size_label.name = "Size"
 	distance_ctrls = speed_ctrls.duplicate()
 	distance_ctrls.name = "DistanceControls"
 	add_child(distance_ctrls)
-	distance_label = distance_ctrls.get_node("Speed")
-	distance_label.name = "Distance"
+	size_label = _numeric_editor(size_ctrls, "Note Size", "note_size")
+	distance_label = _numeric_editor(distance_ctrls, "Note Distance", "note_distance")
+	speed_label = _numeric_editor(speed_ctrls, "Note Speed", "note_speed")
+	# Size is integral: expose just the -1 / +1 pair.
+	for button_name in ["ss", "s", "t", "tt"]:
+		size_ctrls.get_node(button_name).hide()
+	size_ctrls.get_node("sss").text = "↓"
+	size_ctrls.get_node("ttt").text = "↑"
+	size_ctrls.alignment = BoxContainer.ALIGNMENT_CENTER
 	distance_ctrls.offset_top = offset_ctrls.offset_top
 	for row in [speed_ctrls, offset_ctrls, size_ctrls, distance_ctrls]:
 		var half_width: float = (viewport.x * .25 + 340 + 11 * row.get_theme_constant("separation")) / 2.0
@@ -103,6 +108,39 @@ func _layout_page_two_options() -> void:
 	distance_ctrls.offset_top = size_ctrls.offset_top + offset_ctrls.offset_top - speed_ctrls.offset_top
 	distance_ctrls.offset_bottom = distance_ctrls.offset_top + 50
 
+func _numeric_editor(row: HBoxContainer, title: String, setting: String) -> LineEdit:
+	var old_label := row.get_node("Speed")
+	var index := old_label.get_index()
+	row.remove_child(old_label)
+	old_label.queue_free()
+	var column := VBoxContainer.new()
+	column.custom_minimum_size.x = viewport.x * .25
+	row.add_child(column)
+	row.move_child(column, index)
+	var label := Label.new()
+	label.text = title
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(label)
+	var editor := LineEdit.new()
+	editor.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(editor)
+	editor.text_submitted.connect(func(_text: String): _apply_numeric_input(setting, editor.text))
+	editor.focus_exited.connect(func(): _apply_numeric_input(setting, editor.text))
+	return editor
+
+func _apply_numeric_input(setting: String, text: String) -> void:
+	var value_text := text.strip_edges()
+	if not value_text.is_valid_float():
+		read_settings()
+		return
+	var value := value_text.to_float()
+	if not is_finite(value) or (setting == "note_size" and value != floorf(value)):
+		read_settings()
+		return
+	if setting in ["note_speed", "note_size", "note_distance"]:
+		Globals.set(setting, clampf(value, 1, 8 if setting == "note_speed" else 10))
+	read_settings()
+
 func _setup_pagination() -> void:
 	var navigation := HBoxContainer.new()
 	add_child(navigation)
@@ -150,11 +188,11 @@ func set_font_size(str: String, size: int) -> String:
 
 ## Get settings from Globals. Used as an update fn
 func read_settings():
-	speed_label.text = set_font_size(str(Globals.note_speed) + " x", 24)
+	speed_label.text = str(Globals.note_speed)
 	offset_label.text = set_font_size("Audio Delay: " + str(Globals.offset) + " ms", 24)
 	gyro_button.selected = Globals.gyro_type
-	size_label.text = set_font_size("Note Size: %.2f" % Globals.note_size, 24)
-	distance_label.text = set_font_size("Note Distance: %.2f" % Globals.note_distance, 24)
+	size_label.text = str(int(Globals.note_size))
+	distance_label.text = str(Globals.note_distance)
 
 ## Store settings to preferences.json file
 func save_settings() -> Error:
@@ -179,7 +217,8 @@ func _on_speed_buttons_pressed(name: String):
 	read_settings()
 
 func _on_size_buttons_pressed(name: String):
-	Globals.note_size = clampf(snappedf(Globals.note_size + _decimal_step(name), .01), 1, 10)
+	if name not in ["sss", "ttt"]: return
+	Globals.note_size = clampf(roundf(Globals.note_size) + (-1 if name == "sss" else 1), 1, 10)
 	read_settings()
 
 func _decimal_step(name: String) -> float:

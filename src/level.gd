@@ -71,6 +71,8 @@ func _ready():
 	judge.judged.connect(_on_note_judged)
 	judge.released.connect(_on_note_released)
 	note_view = GameplayView.new()
+	note_view.bpm_map = bpm_map
+	note_view.note_speed = Globals.note_speed
 	note_view.pool_limit = Globals.render_pool
 	add_child(note_view)
 	judgement_panel.resized.connect(_sync_playfield_geometry)

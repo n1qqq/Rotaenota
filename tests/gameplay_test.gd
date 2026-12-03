@@ -214,9 +214,9 @@ func test_projection_and_rewind() -> void:
 	var data := note(0, "t", 1, -10)
 	var pose := NoteProjection.project(data, 1, deg_to_rad(-90), 1000)
 	check(pose.offset.x > 0 and pose.offset.y < 0, "World-fixed -10 degree note moves to device upper right after clockwise 90 degrees")
-	near(pose.radial_stretch, 1.5, "Radial stretch is 1.5 at the judgement ring")
+	near(pose.radial_stretch, 2, "Radial stretch is 2 at the judgement ring")
 	near(pose.radius, 476, "Ring is sized from width")
-	near(NoteProjection.lead_beats(5, 4), 5, "Distance and speed set lead-in beats")
+	near(NoteProjection.lead_beats(5, 4), 1.875, "Distance and squared speed set lead-in beats")
 	var order := [note(0, "t"), note(1, "c"), note(2, "f"), note(3, "s"), note(4, "r"), note(5, "c", 2)]
 	order.sort_custom(Rules.draw_before)
 	check(order.map(func(n): return n.id) == [5, 4, 3, 2, 0, 1], "Later notes below earlier notes; same-time priority order")

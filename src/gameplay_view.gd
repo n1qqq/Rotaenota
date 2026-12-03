@@ -24,6 +24,19 @@ var visible_notes: Array[Dictionary] = []
 # Level supplies the actual panel radius. Standalone previews may use the
 # projection's viewport-width fallback until a panel is available.
 var judgement_radius := -1.0
+var bpm_map: RefCounted
+var note_speed := 4.0
+
+static func content_rect(image: Image) -> Rect2i:
+	var minimum := image.get_size()
+	var maximum := Vector2i(-1, -1)
+	for y in range(image.get_height()):
+		for x in range(image.get_width()):
+			if image.get_pixel(x, y).a > 10.0 / 255.0:
+				minimum = minimum.min(Vector2i(x, y))
+				maximum = maximum.max(Vector2i(x, y))
+	if maximum.x < 0: return Rect2i(Vector2i.ZERO, image.get_size())
+	return Rect2i(minimum, maximum - minimum + Vector2i.ONE)
 
 func _ready() -> void:
 	for key in TEXTURES:
@@ -32,7 +45,7 @@ func _ready() -> void:
 		else:
 			var atlas := AtlasTexture.new()
 			atlas.atlas = TEXTURES[key]
-			atlas.region = TEXTURES[key].get_image().get_used_rect()
+			atlas.region = content_rect(TEXTURES[key].get_image())
 			textures[key] = atlas
 
 # Hidden preparation is bounded both by retained capacity and by a per-frame
@@ -78,6 +91,7 @@ func clear_notes() -> void:
 	_draw_ids.clear()
 
 func update_notes(notes: Array, time: float, angle: float, size_setting: float, screen_size: Vector2) -> void:
+	var beat: float = bpm_map.seconds_to_beat(time) if bpm_map != null else time * 2.0
 	visible_notes.clear()
 	var active: Dictionary = {}
 	for note in notes:
@@ -94,7 +108,7 @@ func update_notes(notes: Array, time: float, angle: float, size_setting: float, 
 	var draw_ids: Array = []
 	for note in visible_notes:
 		var visual: Node2D = instances[note.id] if instances.has(note.id) else _acquire(note)
-		visual.display(time, angle, size_setting, screen_size, judgement_radius)
+		visual.display(time, angle, size_setting, screen_size, judgement_radius, beat, note_speed)
 		draw_ids.append(note.id)
 	if draw_ids != _draw_ids:
 		for i in range(draw_ids.size()):
