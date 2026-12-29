@@ -2,7 +2,7 @@
 
 使用 Godot 4.4 / GDScript 探索 Rotaeno 核心游玩逻辑的原型：通过转动设备改变音符相对玩家的角度，再结合触摸完成判定。
 
-**当前为可验证核心流程的游玩原型，尚未完成手机实测。** 已有菜单、音频与变速谱时间映射、传感器校准、伪 3D 音符显示、五类音符判定、计分等级及暂停回滚。Clear Rate 规则和 Line 装饰尚未实现。详见 [游玩规则](docs/gameplay-rules.md)、[体感输入说明](docs/gyroscope-review.md) 和 [播放时间约定](docs/playback-clock.md)。
+**当前为可验证核心流程的游玩原型，尚未完成手机实测。** 已有菜单、音频与变速谱时间映射、传感器校准、伪 3D 音符及 Line 显示、五类音符判定、计分等级及暂停回滚。Clear Rate 规则尚未实现。详见 [游玩规则](docs/gameplay-rules.md)、[Line 谱面与显示规则](docs/line-rules.md)、[体感输入说明](docs/gyroscope-review.md) 和 [播放时间约定](docs/playback-clock.md)。
 
 ## 运行
 
@@ -25,7 +25,7 @@
 | `src/level_list_item.gd` / `scn/level_list_item.tscn` | 曲包列表项和选择信号 |
 | `src/settings.gd` / `scn/settings.tscn` | 输入模式、流速、时间偏移设置面板 |
 | `src/globals.gd` | 共享设置、当前曲包及配置读取 |
-| `src/chart_parser.gd` | 将自定义文本解析为 metadata / notes / lines 字典 |
+| `src/chart_parser.gd` | 将自定义文本解析为 metadata / notes / Line 路径，并严格验证 Line 节点 |
 | `src/level.gd` / `scn/level.tscn` | 校验曲包、加载背景和音频资源、整理谱面、启动传感器校准 |
 | `src/level_playback.gd` | 共用播放时钟、音频延迟、静默开场、暂停与两秒回滚 |
 | `src/bpm_map.gd` | 分段 BPM 的拍数与秒数双向映射 |
@@ -34,6 +34,7 @@
 | `src/input_history.gd` | 滚动触控轨迹、旋转总路程和 Catch 角度穿越 |
 | `src/note_projection.gd` / `src/gameplay_view.gd` | 伪 3D 投影、径向拉伸、设备相对角度和绘制层级 |
 | `src/note_visual.gd` | 可隐藏、复用的单音符绘制实例，由 gameplay_view 管理对象池 |
+| `src/line_view.gd` | 按谱面时钟重算 Line 可见区间、曲线投影和淡入 |
 | `src/play_score.gd` | Slide 权重、整数计分、连击、成绩等级与成就 |
 | `src/gameplay_hud.gd` | 中央圆形暂停触区、实时 Combo 状态、顶部补零分数和居中暂停面板 |
 | `src/gyroscope_initializer.gd` | 连续静止采样、重力方向与三轴陀螺仪零偏估计、成功/失败信号 |
@@ -46,6 +47,7 @@
 | `tests/gameplay_test.gd` | 判定边界、公共触区、轨迹、计分、显示几何及关卡集成验证 |
 | `tests/render_pool_test.gd` | 万音符预备预算、隐藏显示、实例复用、密集和弦与回滚验证 |
 | `tests/gameplay_hud_test.gd` | 圆形触控、界面布局、数字等宽、分数补零及实时 Combo 状态验证 |
+| `tests/line_test.gd` | Line 路径解析、错误拒绝、时序与曲线端点验证 |
 | `demo/demo_0/` | 有音频和谱面的最小示例，目前只有一个音符 |
 | `demo/demo_1/` | 不完整的配置示例；缺少歌曲和谱面，`config.json2` 不会被读取 |
 | `res/` | 面板、背景、默认封面与七张音符贴图 |
@@ -100,14 +102,14 @@ n | r | ccw : 2.5          # 第 2.5 拍，逆时针 Rotate
 | 名称 | 命令 | 参数与含义 |
 | --- | --- | --- |
 | BPM | `m / meta` + `b / bpm` | BPM值 \| 起始拍 |
-| Line | `m / meta` + `l / line` | 线条元数据，行为未实现 |
+| Line | 精确使用 `m | line` | 六个参数：路径序号、节点序号、拍数、展开角、函数、系数；详见 [Line 规则](docs/line-rules.md) |
 | Tap | `n / note` + `t / tap` | 角度（度） \| 拍数 |
 | Slide / Drag | `n / note` + `s / slide / d / drag` | 角度 \| 拍数；小音符子类型 `s/small/l/little`，大音符 `b/big/L/Large` |
 | Flick | `n / note` + `f / flick` | 角度 \| 拍数 |
 | Catch | `n / note` + `c / catch` | 角度 \| 拍数 |
 | Rotate | `n / note` + `r / rotate` | 拍数；顺时针子类型 `c/cw/clockwise/r/red`，逆时针 `cc/ccw/counterclockwise/b/blue` |
 
-参数含义来自示例谱面约定，目前解析器仅拆分字段并将可解析的数值转为 int / float，不验证音符参数数量，也不将别名统一为同一种 type。Rotate 附加 `direction`，Slide 附加 `style`。`line` 元数据实际进入 `metadata`，返回的 `lines` 数组仍为空。
+普通音符参数含义来自示例谱面约定，目前解析器仅拆分字段并将可解析的数值转为 int / float，不验证音符参数数量，也不将别名统一为同一种 type。Rotate 附加 `direction`，Slide 附加 `style`。Line 则单独严格验证，按路径和节点序号整理进 `lines`；无效 Line 使整个谱面加载失败并报告源行号。
 
 示例将 210° 标为左下方，对应数学角度约定：0° 向右，90° 向上。未来绘制到 Godot 二维画布时要处理屏幕 Y 轴向下的区别。`bpm_map.gd` 按 BPM 区段累加时间，支持乱序声明；同拍的 BPM 以最后声明为准，缺省为 120 BPM。第 0 拍对应谱面 0 秒，负时间按初始 BPM 外推。加载时验证 BPM 与音符拍数，并按出现时间排序。
 
@@ -169,6 +171,7 @@ godot --headless --path . --script tests/playback_test.gd
 godot --headless --path . --script tests/gameplay_test.gd
 godot --headless --path . --script tests/render_pool_test.gd
 godot --headless --path . --script tests/gameplay_hud_test.gd
+godot --headless --path . --script tests/line_test.gd
 ```
 
 体感测试通过 `feed_sample(gyro, gravity, delta)` 输入已知三维姿态对应的数据，验证三种模式、校准零偏、跨 ±π、30/60/120 FPS、Catch 半圈等价、Rotate 加减速和实际关卡节点生命周期。测试不会修改用户偏好文件。通过模拟测试不代表已经验证手机噪声、漂移和延迟。
@@ -179,6 +182,6 @@ godot --headless --path . --script tests/gameplay_hud_test.gd
 
 1. 在手机上验证体感方向、漂移和滤波延迟，调节校准及判定阈值。
 2. 确定 Clear Rate 公式与通关阈值，补齐 Clear / Fail 和结果界面。
-3. 完善 Line 装饰、曲包配置校验和移动设备音画同步实测。
+3. 完善曲包配置校验和移动设备音画同步实测。
 
 当前列表项会在触摸按下和松开时各触发一次选择；示例曲包只有一个 Slide，复杂谱面通过合成测试验证。

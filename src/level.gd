@@ -12,11 +12,13 @@ const LevelPlayback = preload("res://src/level_playback.gd")
 const GameplayJudge = preload("res://src/gameplay_judge.gd")
 const GameplayHud = preload("res://src/gameplay_hud.gd")
 const GameplayView = preload("res://src/gameplay_view.gd")
+const LineView = preload("res://src/line_view.gd")
 const NoteProjection = preload("res://src/note_projection.gd")
 const PlayScore = preload("res://src/play_score.gd")
 var judge = GameplayJudge.new()
 var score = PlayScore.new()
 var note_view: Node2D
+var line_view: Node2D
 var _score_label: Label
 var _judgement_label: Label
 var _device_angle := 0.0
@@ -70,6 +72,9 @@ func _ready():
 	score.configure(chart_timeline.notes)
 	judge.judged.connect(_on_note_judged)
 	judge.released.connect(_on_note_released)
+	line_view = LineView.new()
+	add_child(line_view)
+	line_view.configure(lines, bpm_map, Globals.note_speed, Globals.note_distance)
 	note_view = GameplayView.new()
 	note_view.bpm_map = bpm_map
 	note_view.note_speed = Globals.note_speed
@@ -81,10 +86,12 @@ func _ready():
 	_end_time = music.get_length() + Globals.offset / 1000.0
 	for note in chart_timeline.notes:
 		_end_time = maxf(_end_time, note.time_seconds + .121)
+	_end_time = maxf(_end_time, line_view.last_seconds())
 	_setup_motion_controls()
 	playback = LevelPlayback.new()
 	add_child(playback)
 	playback.configure(music, Globals.offset)
+	playback.initial_lead_seconds = maxf(playback.initial_lead_seconds, -line_view.first_visible_seconds())
 	playback.clock_changed.connect(_on_chart_clock_changed)
 	playback.rewound.connect(_on_playback_rewound)
 	playback.state_changed.connect(_update_playback_controls)
@@ -205,6 +212,9 @@ func setup() -> bool:
 	# Chart
 	var data := FileAccess.open(prereq[0], FileAccess.READ).get_as_text()
 	chart_data = chart_parser.parse_chart(data)
+	if chart_data.get("error", "") != "":
+		push_error(chart_data.error)
+		return false
 	# Music
 	if prereq[1].to_lower().ends_with("mp3"):
 		music = AudioStreamMP3.load_from_file(prereq[1])
@@ -244,7 +254,6 @@ func initialize_chart_data() -> bool:
 		lines.append(line)
 	metas.reverse()
 	notes.reverse()
-	lines.reverse()
 	chart_data = {}
 	return true
 
@@ -257,6 +266,7 @@ func _on_chart_clock_changed(seconds: float) -> void:
 		active_notes[note.id] = note
 		note_spawned.emit(note)
 	_update_judgement(seconds)
+	line_view.update_line(seconds, _device_angle, get_viewport_rect().size, note_view.judgement_radius)
 	note_view.update_notes(active_notes.values(), seconds, _device_angle, Globals.note_size, get_viewport_rect().size)
 	note_view.prepare_notes(chart_timeline.take_prepared(seconds, note_view.preparation_slots()))
 	if not _finished and seconds >= _end_time and score.results.size() == score.weights.size():
@@ -290,6 +300,7 @@ func _set_judgement_geometry() -> void:
 func _sync_playfield_geometry() -> void:
 	if not is_instance_valid(note_view): return
 	_set_judgement_geometry()
+	line_view.update_line(chart_seconds, _device_angle, get_viewport_rect().size, note_view.judgement_radius)
 	note_view.update_notes(active_notes.values(), chart_seconds, _device_angle, Globals.note_size, get_viewport_rect().size)
 
 func _on_note_judged(id: int, result: String, _error: float, detail: String) -> void:
