@@ -24,6 +24,17 @@ func run() -> void:
 	check(chart.error == "" and chart.lines.size() == 1, "Line nodes parse into a path")
 	check(chart.lines[0].nodes[0].index == 0 and chart.lines[0].nodes[2].index == 2, "Physical order does not determine node order")
 	check(chart.notes.size() == 1 and chart.metadata.size() == 1, "Notes and BPM remain independent")
+	var aliases := Parser.parse_chart("m | l : 0 | 0 | 0 | 0 | linear | 1\n" +
+		"meta | line : 0 | 1 | 1 | 30 | linear | 1\n" +
+		"meta | l : 0 | 2 | 2 | 60 | linear | 1\n" +
+		"m | line : 0 | 3 | 3 | 90 | end | 1\n" +
+		"n | s | l : 45 | 2")
+	check(aliases.error == "" and aliases.lines.size() == 1 and aliases.lines[0].nodes.size() == 4,
+		"All four metadata Line spellings can form one path")
+	check(aliases.notes.size() == 1 and aliases.notes[0].style == "small",
+		"Line l does not change the small Slide subtype")
+	check(Parser.parse_chart("meta | l : 0 | 0 | 0 | 0 | linear | 1").error.begins_with("Line 1:"),
+		"Line alias still requires a complete path")
 	var exported := Parser.serialize_line_paths(chart.lines)
 	check(exported.error == "" and exported.text.begins_with("m | line : 0 | 0 | 0 | -45"), "Export renumbers paths and preserves decimal text")
 	var map := BpmMap.new()

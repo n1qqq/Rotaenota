@@ -103,7 +103,7 @@ n | r | ccw : 2.5          # 第 2.5 拍，逆时针 Rotate
 | 名称 | 命令 | 参数与含义 |
 | --- | --- | --- |
 | BPM | `m / meta` + `b / bpm` | BPM值 \| 起始拍 |
-| Line | 精确使用 `m | line` | 六个参数：路径序号、节点序号、拍数、展开角、函数、系数；详见 [Line 规则](docs/line-rules.md) |
+| Line | `m / meta` + `l / line` | 六个参数：路径序号、节点序号、拍数、展开角、函数、系数；详见 [Line 规则](docs/line-rules.md) |
 | Tap | `n / note` + `t / tap` | 角度（度） \| 拍数 |
 | Slide / Drag | `n / note` + `s / slide / d / drag` | 角度 \| 拍数；小音符子类型 `s/small/l/little`，大音符 `b/big/L/Large` |
 | Flick | `n / note` + `f / flick` | 角度 \| 拍数 |

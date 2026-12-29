@@ -19,7 +19,8 @@ static func parse_chart(text: String) -> Dictionary:
 		# Separate: ':'
 		var parts = line.split(":", false, 1)
 		if parts.size() != 2:
-			if line.begins_with("m | line") or line.begins_with("m|line"):
+			var header := _clean_commands(line.split("|", false))
+			if header.size() >= 2 and header[0] in ["m", "meta"] and header[1] in ["l", "line"]:
 				chart.error = "Line %d: expected six parameters" % (index + 1)
 				return chart
 			push_warning("Unknown Format: " + line)
@@ -29,10 +30,10 @@ static func parse_chart(text: String) -> Dictionary:
 		# Separate: '|'
 		var commands = command_part.split("|", false)
 		commands = _clean_commands(commands)
-		if commands.size() >= 2 and commands[0] in ["m", "meta"] and commands[1] in ["line", "l"] and commands != ["m", "line"]:
-			chart.error = "Line %d: use exactly m | line" % (index + 1)
-			return chart
-		if commands == ["m", "line"]:
+		if commands.size() >= 2 and commands[0] in ["m", "meta"] and commands[1] in ["l", "line"]:
+			if commands.size() != 2:
+				chart.error = "Line %d: expected m/meta | l/line" % (index + 1)
+				return chart
 			var node := _parse_line_node(value_part, index + 1)
 			if node.is_empty():
 				chart.error = "Line %d: invalid Line fields" % (index + 1)
