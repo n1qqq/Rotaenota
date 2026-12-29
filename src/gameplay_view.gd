@@ -6,10 +6,13 @@ const PREPARE_PER_FRAME := 8
 const Rules = preload("res://src/judgement_rules.gd")
 const TEXTURES := {
 	"tap": preload("res://res/notes/Tap.png"),
+	"tap_2": preload("res://res/notes/Tap_2.png"),
 	"slide": preload("res://res/notes/Slide_Small.png"),
 	"slide_large": preload("res://res/notes/Slide_Large.png"),
-	"flick": preload("res://res/notes/Flick.png"),
+	"flick": preload("res://res/notes/Flick_1.png"),
+	"flick_2": preload("res://res/notes/Flick_2.png"),
 	"catch": preload("res://res/notes/Catch.png"),
+	"catch_0": preload("res://res/notes/Catch_0.png"),
 	"clockwise": preload("res://res/notes/Rotate_Red.png"),
 	"counterclockwise": preload("res://res/notes/Rotate_Blue.png"),
 }
@@ -89,6 +92,11 @@ func clear_notes() -> void:
 		_recycle(id)
 	visible_notes.clear()
 	_draw_ids.clear()
+
+func activate_catch(id: int) -> void:
+	if instances.has(id):
+		instances[id].note["catch_active"] = true
+		instances[id].queue_redraw()
 
 func update_notes(notes: Array, time: float, angle: float, size_setting: float, screen_size: Vector2) -> void:
 	var beat: float = bpm_map.seconds_to_beat(time) if bpm_map != null else time * 2.0

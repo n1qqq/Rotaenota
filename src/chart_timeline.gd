@@ -39,6 +39,13 @@ func configure(source_notes: Array, bpm_map: RefCounted, lead_beats: float, prep
 		note["spawn_seconds"] = minf(bpm_map.beat_to_seconds(beat - lead_beats), note.time_seconds - .160)
 		note["prepare_seconds"] = bpm_map.beat_to_seconds(bpm_map.seconds_to_beat(note.spawn_seconds) - maxf(0, prepare_beats))
 		notes.append(note)
+	var chord_counts := {}
+	for note in notes:
+		var kind: String = Rules.kind(note.type)
+		if kind in ["tap", "flick"] or (kind == "slide" and note.get("style", "small") == "large"):
+			chord_counts[note.beat] = int(chord_counts.get(note.beat, 0)) + 1
+	for note in notes:
+		note["simultaneous"] = int(chord_counts.get(note.beat, 0)) >= 2
 	notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.spawn_seconds == b.spawn_seconds:
 			return a.id < b.id

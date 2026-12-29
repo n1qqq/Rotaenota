@@ -30,6 +30,7 @@ var playback: Node
 var chart_seconds := 0.0
 var chart_beat := 0.0
 var active_notes: Dictionary = {}
+var _catch_visual_ids: Dictionary = {}
 var _hud: Control
 var _pause_panel: ColorRect
 var gyro_initializer: Node
@@ -72,6 +73,7 @@ func _ready():
 	score.configure(chart_timeline.notes)
 	judge.judged.connect(_on_note_judged)
 	judge.released.connect(_on_note_released)
+	judge.catch_activated.connect(_on_catch_activated)
 	line_view = LineView.new()
 	add_child(line_view)
 	line_view.configure(lines, bpm_map, Globals.note_speed, Globals.note_distance)
@@ -263,6 +265,7 @@ func _on_chart_clock_changed(seconds: float) -> void:
 	chart_beat = bpm_map.seconds_to_beat(seconds)
 	bpm = bpm_map.bpm_at_seconds(seconds)
 	for note in chart_timeline.take_visible(seconds):
+		if _catch_visual_ids.has(note.id): note["catch_active"] = true
 		active_notes[note.id] = note
 		note_spawned.emit(note)
 	_update_judgement(seconds)
@@ -314,6 +317,11 @@ func _on_note_judged(id: int, result: String, _error: float, detail: String) -> 
 
 func _on_note_released(id: int) -> void:
 	active_notes.erase(id)
+
+func _on_catch_activated(id: int) -> void:
+	_catch_visual_ids[id] = true
+	if active_notes.has(id): active_notes[id]["catch_active"] = true
+	if is_instance_valid(note_view): note_view.activate_catch(id)
 
 
 func _on_playback_rewound(previous: float, _current: float) -> void:

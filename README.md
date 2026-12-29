@@ -2,7 +2,7 @@
 
 使用 Godot 4.4 / GDScript 探索 Rotaeno 核心游玩逻辑的原型：通过转动设备改变音符相对玩家的角度，再结合触摸完成判定。
 
-**当前为可验证核心流程的游玩原型，尚未完成手机实测。** 已有菜单、音频与变速谱时间映射、传感器校准、伪 3D 音符及 Line 显示、五类音符判定、计分等级及暂停回滚。Clear Rate 规则尚未实现。详见 [游玩规则](docs/gameplay-rules.md)、[Line 谱面与显示规则](docs/line-rules.md)、[体感输入说明](docs/gyroscope-review.md) 和 [播放时间约定](docs/playback-clock.md)。
+**当前为可验证核心流程的游玩原型，尚未完成手机实测。** 已有菜单、音频与变速谱时间映射、传感器校准、伪 3D 音符及 Line 显示、同拍贴图和 Catch 输入切图、五类音符判定、计分等级及暂停回滚。Clear Rate 规则尚未实现。详见 [游玩规则](docs/gameplay-rules.md)、[Line 谱面与显示规则](docs/line-rules.md)、[音符贴图规则](docs/note-sprites.md)、[体感输入说明](docs/gyroscope-review.md) 和 [播放时间约定](docs/playback-clock.md)。
 
 ## 运行
 
@@ -29,11 +29,11 @@
 | `src/level.gd` / `scn/level.tscn` | 校验曲包、加载背景和音频资源、整理谱面、启动传感器校准 |
 | `src/level_playback.gd` | 共用播放时钟、音频延迟、静默开场、暂停与两秒回滚 |
 | `src/bpm_map.gd` | 分段 BPM 的拍数与秒数双向映射 |
-| `src/chart_timeline.gd` | 音符出现调度、稳定 ID、出现与判定记录 |
+| `src/chart_timeline.gd` | 音符出现调度、稳定 ID、出现与判定记录、同拍贴图分组 |
 | `src/gameplay_judge.gd` / `src/judgement_rules.gd` | 待判队列、时间与空间窗口、最佳候选、释放与触区阻挡 |
 | `src/input_history.gd` | 滚动触控轨迹、旋转总路程和 Catch 角度穿越 |
 | `src/note_projection.gd` / `src/gameplay_view.gd` | 伪 3D 投影、径向拉伸、设备相对角度和绘制层级 |
-| `src/note_visual.gd` | 可隐藏、复用的单音符绘制实例，由 gameplay_view 管理对象池 |
+| `src/note_visual.gd` | 可隐藏、复用的单音符绘制实例，按音符状态选图并保留素材相对大小 |
 | `src/line_view.gd` | 按谱面时钟重算 Line 可见区间、曲线投影和淡入 |
 | `src/play_score.gd` | Slide 权重、整数计分、连击、成绩等级与成就 |
 | `src/gameplay_hud.gd` | 中央圆形暂停触区、实时 Combo 状态、顶部补零分数和居中暂停面板 |
@@ -48,9 +48,10 @@
 | `tests/render_pool_test.gd` | 万音符预备预算、隐藏显示、实例复用、密集和弦与回滚验证 |
 | `tests/gameplay_hud_test.gd` | 圆形触控、界面布局、数字等宽、分数补零及实时 Combo 状态验证 |
 | `tests/line_test.gd` | Line 路径解析、错误拒绝、时序与曲线端点验证 |
+| `tests/note_sprites_test.gd` | 同拍贴图、Catch 切图锁存、对象池复用和贴图比例验证 |
 | `demo/demo_0/` | 有音频和谱面的最小示例，目前只有一个音符 |
 | `demo/demo_1/` | 不完整的配置示例；缺少歌曲和谱面，`config.json2` 不会被读取 |
-| `res/` | 面板、背景、默认封面与七张音符贴图 |
+| `res/` | 面板、背景、默认封面与音符贴图及其变体 |
 | `icon.svg` | Godot 默认图标资源 |
 | `*.uid` / `*.import` | 脚本 UID 和资源导入设置 |
 | `.godot/` | Godot 自动生成缓存，已由 `.gitignore` 排除 |
@@ -172,6 +173,7 @@ godot --headless --path . --script tests/gameplay_test.gd
 godot --headless --path . --script tests/render_pool_test.gd
 godot --headless --path . --script tests/gameplay_hud_test.gd
 godot --headless --path . --script tests/line_test.gd
+godot --headless --path . --script tests/note_sprites_test.gd
 ```
 
 体感测试通过 `feed_sample(gyro, gravity, delta)` 输入已知三维姿态对应的数据，验证三种模式、校准零偏、跨 ±π、30/60/120 FPS、Catch 半圈等价、Rotate 加减速和实际关卡节点生命周期。测试不会修改用户偏好文件。通过模拟测试不代表已经验证手机噪声、漂移和延迟。

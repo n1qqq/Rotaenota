@@ -2,6 +2,7 @@ extends RefCounted
 
 signal judged(id: int, result: String, error: float, detail: String)
 signal released(id: int)
+signal catch_activated(id: int)
 
 const Rules = preload("res://src/judgement_rules.gd")
 const InputHistory = preload("res://src/input_history.gd")
@@ -9,6 +10,7 @@ var history = InputHistory.new()
 var notes: Array[Dictionary] = []
 var pending: Dictionary = {}
 var results: Dictionary = {}
+var activated_catches: Dictionary = {}
 var _next := 0
 var _minimum_time := -INF
 var time := -INF
@@ -28,6 +30,7 @@ func configure(source: Array) -> void:
 		return a.id < b.id if a.time_seconds == b.time_seconds else a.time_seconds < b.time_seconds)
 	pending.clear()
 	results.clear()
+	activated_catches.clear()
 	history.clear()
 	_next = 0
 	_minimum_time = -INF
@@ -128,6 +131,12 @@ func _evaluate() -> void:
 	for state in pending.values():
 		var error: float = time - state.note.time_seconds
 		var check_history: bool = state.kind == "catch" and error >= -Rules.WINDOW - Rules.EPS
+		if check_history and not activated_catches.has(state.note.id) and history.motion_valid:
+			var at: float = state.note.time_seconds
+			var angle: float = deg_to_rad(float(state.note.params[0]))
+			if history.catch_error(angle, at - Rules.WINDOW, minf(time, at + Rules.WINDOW)) <= Rules.CATCH_GOOD_ANGLE + Rules.EPS:
+				activated_catches[state.note.id] = true
+				catch_activated.emit(state.note.id)
 		if not state.confirmed and (absf(error) <= Rules.WINDOW + Rules.EPS or check_history):
 			match state.kind:
 				"slide":

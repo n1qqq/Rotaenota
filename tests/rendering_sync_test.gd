@@ -42,7 +42,7 @@ func run() -> void:
 		check(is_equal_approx(NoteProjection.size_scale(entry[0]), entry[1]), "Size range maps to 2..7")
 	var view := View.new()
 	root.add_child(view)
-	var expected := {"tap": Rect2(118, 119, 235, 236), "flick": Rect2(116, 3, 238, 467),
+	var expected := {"tap": Rect2(118, 119, 235, 236), "flick": Rect2(119, 16, 232, 448),
 		"slide_large": Rect2(119, 118, 234, 236), "slide": Rect2(174, 175, 124, 124), "catch": Rect2(168, 192, 113, 90)}
 	for key in expected:
 		check(view.textures[key].region == expected[key], "Alpha threshold crop for " + key)
