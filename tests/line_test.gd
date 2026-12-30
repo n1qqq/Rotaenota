@@ -35,6 +35,20 @@ func run() -> void:
 		"Line l does not change the small Slide subtype")
 	check(Parser.parse_chart("meta | l : 0 | 0 | 0 | 0 | linear | 1").error.begins_with("Line 1:"),
 		"Line alias still requires a complete path")
+	var function_aliases := {"l": "linear", "pi": "power_in", "po": "power_out",
+		"s": "sine_in_out", "ap": "arc_plus", "am": "arc_minus", "w": "wave"}
+	for short_name in function_aliases:
+		var alias_chart := Parser.parse_chart("m | line : 0 | 0 | 0 | 0 | %s | 1\n" % short_name +
+			"m | line : 0 | 1 | 1 | 90 | end | 1")
+		check(alias_chart.error == "" and alias_chart.lines[0].nodes[0].function == function_aliases[short_name],
+			"Line function alias normalizes to its full name: " + short_name)
+		var alias_output := Parser.serialize_line_paths(alias_chart.lines)
+		check(alias_output.error == "" and alias_output.text.contains("| %s | 1" % function_aliases[short_name]),
+			"Line export uses the full function name: " + short_name)
+	check(Parser.parse_chart("m | line : 0 | 0 | 0 | 0 | PI | 1\n" +
+		"m | line : 0 | 1 | 1 | 90 | end | 1").error != "", "Function aliases remain case-sensitive")
+	check(Parser.parse_chart("m | line : 0 | 0 | 0 | 0 | l | 2\n" +
+		"m | line : 0 | 1 | 1 | 90 | end | 1").error != "", "Aliases retain coefficient validation")
 	var exported := Parser.serialize_line_paths(chart.lines)
 	check(exported.error == "" and exported.text.begins_with("m | line : 0 | 0 | 0 | -45"), "Export renumbers paths and preserves decimal text")
 	var map := BpmMap.new()

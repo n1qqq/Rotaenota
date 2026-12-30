@@ -1,5 +1,10 @@
 class_name ChartParser
 
+const LINE_FUNCTION_ALIASES := {
+	"l": "linear", "pi": "power_in", "po": "power_out", "s": "sine_in_out",
+	"ap": "arc_plus", "am": "arc_minus", "w": "wave", "end": "end"
+}
+
 
 static func parse_chart(text: String) -> Dictionary:
 	var chart = {
@@ -65,7 +70,7 @@ static func _parse_line_node(value: String, source_line: int) -> Dictionary:
 	for i in range(fields.size()): fields[i] = fields[i].strip_edges()
 	if not fields[0].is_valid_int() or not fields[1].is_valid_int(): return {}
 	if not _decimal(fields[0]) or not _decimal(fields[1]) or not _decimal(fields[2]) or not _decimal(fields[3], true): return {}
-	var fn: String = fields[4]
+	var fn: String = LINE_FUNCTION_ALIASES.get(fields[4], fields[4])
 	var coefficient: String = fields[5]
 	if fn in ["linear", "end"]:
 		if coefficient != "1": return {}
